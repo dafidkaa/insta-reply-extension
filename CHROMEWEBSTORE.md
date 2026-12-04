@@ -1,6 +1,6 @@
 # Chrome Web Store Listing — InstaReply AI
 
-> Last Updated: 2026-11-11
+> Last Updated: 2026-11-30
 
 ---
 
@@ -60,7 +60,7 @@ Questions, feedback, or bug reports?
 • Email: fung@androidfung.com
 • GitHub: https://github.com/seventhmoon/insta-reply-extension/issues
 
-Version 1.4.3 — Features Side Panel Live Reply & Inbox Zero Triage, Knowledge Base & Multi-Persona profiles, /slash snippet macros, Bilingual preview, Thread Composer, universal right-click text refinement, scoped credential isolation, header API auth, and code quality hardening.
+Version 1.4.4 — Features Side Panel Live Reply & Inbox Zero Triage, Knowledge Base & Multi-Persona profiles, /slash snippet macros, Bilingual preview, Thread Composer, universal right-click text refinement, dedicated new post / new message authoring mode, security & memory hardening, and MV3 compliance polish.
 
 **Category** [REQUIRED]
 Social & Communication
@@ -78,10 +78,11 @@ English
 | Asset | Dimensions | Status | Filename / Location |
 | :--- | :--- | :--- | :--- |
 | Store Icon [REQUIRED] | 128×128 PNG | ✅ Ready | `icons/icon128.png` |
-| Screenshot 1 [REQUIRED] | 1280×800 or 640×400 | ⬜ To capture | Story Reply Assistant Card on Instagram Story |
-| Screenshot 2 [RECOMMENDED] | 1280×800 or 640×400 | ⬜ To capture | Post & Reel Comments with inline AI Reply chips |
-| Screenshot 3 [RECOMMENDED] | 1280×800 or 640×400 | ⬜ To capture | Direct Message (DM) chat reply in mini-window |
-| Screenshot 4 [RECOMMENDED] | 1280×800 or 640×400 | ⬜ To capture | Popup Settings with Multi-Provider Combobox |
+| Screenshot 1 [REQUIRED] | 1280×800 PNG | ✅ Ready | `promo/screenshot-1-comments-assistant.png` |
+| Screenshot 2 [RECOMMENDED] | 1280×800 PNG | ✅ Ready | `promo/screenshot-2-sidepanel-triage.png` |
+| Screenshot 3 [RECOMMENDED] | 1280×800 PNG | ✅ Ready | `promo/screenshot-3-universal-rightclick.png` |
+| Screenshot 4 [RECOMMENDED] | 1280×800 PNG | ✅ Ready | `promo/screenshot-4-personas-knowledge.png` |
+| Screenshot 5 [RECOMMENDED] | 1280×800 PNG | ✅ Ready | `promo/screenshot-5-providers-privacy.png` |
 | Small Promo Tile [RECOMMENDED] | 440×280 PNG | ✅ Ready | `promo/promo-small.png` |
 | Marquee Promo Tile | 1400×560 / 1440×560 PNG | ✅ Ready | `promo/promo-marquee.png` |
 
@@ -169,4 +170,5 @@ https://github.com/seventhmoon/insta-reply-extension/blob/main/PRIVACY.md
 | 1.4.0 | 2026-09-26 | Character Limit Engine: Real-time character counter badge, over-limit warnings, 1-click Auto-Trim button, strict 280-char enforcement on X and 500-char on Threads, Meta Business Suite support, and Chrome Web Store manifest optimization. | Complete |
 | 1.4.1 | 2026-09-28 | Policy Compliance Update: Reduced social media brand mentions in store description to 4 platforms (Instagram, Threads, X, LinkedIn) and added external documentation link to comply with CWS Keyword Stuffing policy. | Complete |
 | 1.4.2 | 2026-10-03 | Permissions Audit (Purple Potassium Fix): Removed unused `activeTab` permission from `manifest.json`. The extension uses declarative content scripts and a dedicated action popup, which do not require `activeTab`. Verified that all remaining permissions (`storage`, `declarativeNetRequest`) are actively used. | Complete |
-| 1.4.3 | 2026-10-17 | Security & Resilience Hardening: Scoped host permissions and isolated API credentials in local storage. Added exponential backoff retry logic, x-goog-api-key header authentication, Prompt API bridge handshake token, session caching, DOM comment selector performance optimization, and Settings History tab. | Ready for Submission |
+| 1.4.3 | 2026-10-17 | Security & Resilience Hardening: Scoped host permissions and isolated API credentials in local storage. Added exponential backoff retry logic, x-goog-api-key header authentication, Prompt API bridge handshake token, session caching, DOM comment selector performance optimization, and Settings History tab. | Complete |
+| 1.4.4 | 2026-11-30 | Universal Right-Click Refine & Reply, Persistent Side Panel + Inbox Zero Triage Queue, Knowledge Base, Multi-Persona profiles & /slash macros, Bilingual translation preview, Thread Composer, new Reddit/Email/Community adapters, dedicated new-post / new-message drafting fix, XSS/memory-leak/cache hardening, and updated 1280×800 CWS screenshots. | Ready for Submission |

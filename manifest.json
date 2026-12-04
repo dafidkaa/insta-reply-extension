@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "InstaReply AI - Social Media Assistant for Instagram",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "default_locale": "en",
   "description": "Draft context-aware replies, posts, and messages across social platforms and editable web fields with AI.",
   "icons": {

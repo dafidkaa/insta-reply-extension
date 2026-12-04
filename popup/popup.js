@@ -46,6 +46,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Edge AI Elements
   const edgeAiStatus = document.getElementById('edgeAiStatus');
+  const edgeAiDownloadArea = document.getElementById('edgeAiDownloadArea');
+  const edgeAiDownloadBtn = document.getElementById('edgeAiDownloadBtn');
+  const edgeAiProgressWrapper = document.getElementById('edgeAiProgressWrapper');
+  const edgeAiProgressFill = document.getElementById('edgeAiProgressFill');
+  const edgeAiProgressLabel = document.getElementById('edgeAiProgressLabel');
+  const edgeAiFallbackArea = document.getElementById('edgeAiFallbackArea');
+  const switchToGeminiBtn = document.getElementById('switchToGeminiBtn');
+  const switchToGroqBtn = document.getElementById('switchToGroqBtn');
 
   // Local LLM Elements
   const localLlmUrl = document.getElementById('localLlmUrl');
@@ -433,10 +441,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     connectionStatus.textContent = 'Testing connection...';
 
     try {
-      const res = await chrome.runtime.sendMessage({
+      let res = await chrome.runtime.sendMessage({
         action: 'TEST_CONNECTION',
         config: currentConfig
       });
+
+      // If Edge AI is not exposed in the background service worker, test directly in the popup window context
+      if (currentConfig.provider === 'edge_ai' && res?.requiresPageContext) {
+        res = await testEdgeAiInWindowContext();
+      }
 
       const elapsed = Date.now() - startTime;
 
@@ -491,7 +504,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Apply saved config to UI
   function applyConfigToUI(cfg) {
-    const provider = cfg.provider || 'gemini';
+    const provider = cfg.provider || 'edge_ai';
     if (providerSelect) {
       providerSelect.value = provider;
     }
@@ -572,7 +585,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function getUIConfig() {
-    const selectedProvider = providerSelect ? providerSelect.value : (document.querySelector('input[name="provider"]:checked')?.value || 'gemini');
+    const selectedProvider = providerSelect ? providerSelect.value : (document.querySelector('input[name="provider"]:checked')?.value || 'edge_ai');
 
     return {
       provider: selectedProvider,
@@ -630,29 +643,156 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  // Helper to resolve Chrome Built-in Prompt API in popup/sidepanel window
+  function getWindowPromptApi() {
+    return (typeof LanguageModel !== 'undefined' ? LanguageModel : null) ||
+      (typeof window !== 'undefined' && window.LanguageModel ? window.LanguageModel : null) ||
+      (typeof window !== 'undefined' && window.ai?.languageModel ? window.ai.languageModel : null) ||
+      (typeof ai !== 'undefined' && ai?.languageModel ? ai.languageModel : null) ||
+      (typeof window !== 'undefined' && window.ai?.assistant ? window.ai.assistant : null);
+  }
+
+  async function inspectWindowPromptApi() {
+    const api = getWindowPromptApi();
+    if (!api) {
+      return { api: null, textAvailability: 'unavailable', supportsVision: false };
+    }
+    const textOpts = {
+      expectedInputs: [{ type: 'text', languages: ['en'] }],
+      expectedOutputs: [{ type: 'text', languages: ['en'] }]
+    };
+    const visionOpts = {
+      expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }],
+      expectedOutputs: [{ type: 'text', languages: ['en'] }]
+    };
+    let textAvailability = 'unavailable';
+    let visionAvailability = 'unavailable';
+    if (typeof api.availability === 'function') {
+      textAvailability = (await api.availability(textOpts).catch(() => null)) ||
+        (await api.availability().catch(() => null)) ||
+        'unavailable';
+      visionAvailability = (await api.availability(visionOpts).catch(() => null)) || 'unavailable';
+    } else if (typeof api.capabilities === 'function') {
+      const caps = await api.capabilities().catch(() => null);
+      textAvailability = caps?.available || 'unavailable';
+    }
+    const supportsVision = Boolean(
+      visionAvailability && visionAvailability !== 'no' && visionAvailability !== 'unavailable'
+    );
+    return { api, textAvailability, supportsVision };
+  }
+
+  async function testEdgeAiInWindowContext() {
+    const { api, textAvailability, supportsVision } = await inspectWindowPromptApi();
+    if (!api || textAvailability === 'unavailable' || textAvailability === 'no') {
+      return {
+        success: false,
+        error: 'Chrome Built-in AI (Gemini Nano) is unavailable on this device. Requires Desktop Chrome 138+ (>=22 GB free disk, >=16 GB RAM or >4 GB VRAM).'
+      };
+    }
+    if (textAvailability === 'downloadable' || textAvailability === 'after-download') {
+      return {
+        success: true,
+        message: `Gemini Nano is supported${supportsVision ? ' (with Vision)' : ''} — click "Download & Initialize Gemini Nano" to prepare the model.`
+      };
+    }
+    if (textAvailability === 'downloading') {
+      return {
+        success: true,
+        message: 'Gemini Nano is currently downloading in Chrome...'
+      };
+    }
+    return {
+      success: true,
+      message: `Connected to Chrome Built-in AI (Gemini Nano${supportsVision ? ' + Vision' : ''}) on-device!`
+    };
+  }
+
   // Check Edge AI capability
   checkEdgeAiAvailability();
 
   async function checkEdgeAiAvailability() {
     if (!edgeAiStatus) return;
-    try {
-      const api = (typeof LanguageModel !== 'undefined' ? LanguageModel : null) ||
-                  (typeof window !== 'undefined' && window.LanguageModel ? window.LanguageModel : null) ||
-                  (typeof window !== 'undefined' && window.ai?.languageModel ? window.ai.languageModel : null) ||
-                  (typeof ai !== 'undefined' && ai?.languageModel ? ai.languageModel : null) ||
-                  (typeof window !== 'undefined' && window.ai?.assistant ? window.ai.assistant : null);
+    if (edgeAiDownloadArea) edgeAiDownloadArea.classList.add('hidden');
+    if (edgeAiFallbackArea) edgeAiFallbackArea.classList.add('hidden');
 
-      if (api) {
-        edgeAiStatus.className = 'status-indicator ready';
-        edgeAiStatus.textContent = '🟢 Chrome Built-in AI Prompt API is available!';
-      } else {
+    try {
+      const { api, textAvailability, supportsVision } = await inspectWindowPromptApi();
+      const visionLabel = supportsVision ? ' (Text + Image/Video Frame Vision)' : ' (Text mode)';
+
+      if (!api || textAvailability === 'no' || textAvailability === 'unavailable') {
         edgeAiStatus.className = 'status-indicator not-ready';
-        edgeAiStatus.innerHTML = '🟡 Prompt API requires Chrome 128+ with flags enabled.<br>Check chrome://flags/#prompt-api-for-gemini-nano';
+        edgeAiStatus.textContent = '🟠 Chrome Built-in AI (Gemini Nano) is unavailable on this device or browser.';
+        if (edgeAiFallbackArea) edgeAiFallbackArea.classList.remove('hidden');
+      } else if (textAvailability === 'downloadable' || textAvailability === 'after-download') {
+        edgeAiStatus.className = 'status-indicator warning';
+        edgeAiStatus.textContent = `🟡 Gemini Nano is supported${visionLabel} — model download required.`;
+        if (edgeAiDownloadArea) edgeAiDownloadArea.classList.remove('hidden');
+      } else if (textAvailability === 'downloading') {
+        edgeAiStatus.className = 'status-indicator warning';
+        edgeAiStatus.textContent = `⏳ Gemini Nano is currently downloading${visionLabel}...`;
+      } else {
+        edgeAiStatus.className = 'status-indicator ready';
+        edgeAiStatus.textContent = `🟢 Gemini Nano is ready!${visionLabel}`;
       }
     } catch {
       edgeAiStatus.className = 'status-indicator not-ready';
-      edgeAiStatus.textContent = 'Prompt API check unavailable.';
+      edgeAiStatus.textContent = '🟠 Chrome Built-in AI availability check failed.';
+      if (edgeAiFallbackArea) edgeAiFallbackArea.classList.remove('hidden');
     }
+  }
+
+  // 1-Click Download & Initialize Gemini Nano (satisfies user-gesture requirement)
+  if (edgeAiDownloadBtn) {
+    edgeAiDownloadBtn.addEventListener('click', async () => {
+      const { api, supportsVision } = await inspectWindowPromptApi();
+      if (!api) return;
+      edgeAiDownloadBtn.disabled = true;
+      edgeAiDownloadBtn.textContent = '⏳ Initializing download...';
+      if (edgeAiProgressWrapper) edgeAiProgressWrapper.classList.remove('hidden');
+
+      try {
+        const expectedInputs = supportsVision
+          ? [{ type: 'text', languages: ['en'] }, { type: 'image' }]
+          : [{ type: 'text', languages: ['en'] }];
+        const session = await api.create({
+          expectedInputs,
+          expectedOutputs: [{ type: 'text', languages: ['en'] }],
+          monitor(m) {
+            m.addEventListener('downloadprogress', (e) => {
+              const pct = Math.min(100, Math.round((e.loaded || 0) * 100));
+              if (edgeAiProgressFill) edgeAiProgressFill.style.width = `${pct}%`;
+              if (edgeAiProgressLabel) edgeAiProgressLabel.textContent = `Downloading Gemini Nano: ${pct}%`;
+            });
+          }
+        });
+        if (session && typeof session.destroy === 'function') {
+          session.destroy();
+        }
+        if (edgeAiProgressLabel) edgeAiProgressLabel.textContent = '✓ Gemini Nano ready!';
+        await checkEdgeAiAvailability();
+      } catch (err) {
+        if (edgeAiProgressLabel) {
+          edgeAiProgressLabel.textContent = err?.message || 'Failed to initialize Gemini Nano.';
+        }
+        edgeAiDownloadBtn.disabled = false;
+        edgeAiDownloadBtn.textContent = '⬇️ Retry Download Gemini Nano';
+      }
+    });
+  }
+
+  // 1-Click Fallback Provider Switchers
+  function switchProviderFromFallback(targetProvider) {
+    if (providerSelect) {
+      providerSelect.value = targetProvider;
+      updateProviderPanels(targetProvider);
+    }
+  }
+  if (switchToGeminiBtn) {
+    switchToGeminiBtn.addEventListener('click', () => switchProviderFromFallback('gemini'));
+  }
+  if (switchToGroqBtn) {
+    switchToGroqBtn.addEventListener('click', () => switchProviderFromFallback('groq'));
   }
 
   // Setup Popup Resizing
@@ -1086,10 +1226,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     try {
-      const res = await chrome.runtime.sendMessage({
+      let res = await chrome.runtime.sendMessage({
         action: 'GENERATE_REPLY',
         payload
       });
+
+      // If Edge AI is unavailable in service worker, run directly in popup/sidepanel window context
+      if (res?.requiresPageContext) {
+        res = await runLiveEdgeAiInWindow(payload);
+      }
 
       if (res && res.success && res.reply) {
         liveDraftText.value = res.reply;
@@ -1107,6 +1252,100 @@ document.addEventListener('DOMContentLoaded', async () => {
       showLiveFeedback('Generation request failed.', 'error');
     } finally {
       if (draftLoadingOverlay) draftLoadingOverlay.classList.add('hidden');
+    }
+  }
+
+  async function runLiveEdgeAiInWindow(payload) {
+    const { api, textAvailability, supportsVision } = await inspectWindowPromptApi();
+    if (!api || textAvailability === 'unavailable' || textAvailability === 'no') {
+      return {
+        success: false,
+        error: 'Chrome Built-in AI (Gemini Nano) is unavailable on this device. Switch to Google Gemini API or Groq in Quick Start.'
+      };
+    }
+
+    let imageBlob = null;
+    const allowVision = enableMultimodalVision ? enableMultimodalVision.checked : true;
+    if (allowVision && supportsVision && payload.postVisuals?.thumbnailUrl?.startsWith('http')) {
+      try {
+        const imgRes = await fetch(payload.postVisuals.thumbnailUrl);
+        if (imgRes.ok) {
+          const blob = await imgRes.blob();
+          if (blob.size > 0 && blob.size <= 8 * 1024 * 1024) imageBlob = blob;
+        }
+      } catch (_) {}
+    }
+
+    let useVision = Boolean(imageBlob);
+    const expectedInputs = useVision
+      ? [{ type: 'text', languages: ['en'] }, { type: 'image' }]
+      : [{ type: 'text', languages: ['en'] }];
+    const expectedOutputs = [{ type: 'text', languages: ['en'] }];
+
+    let session = null;
+    try {
+      try {
+        session = await api.create({
+          expectedInputs,
+          expectedOutputs,
+          initialPrompts: [{
+            role: 'system',
+            content: 'You are an expert social media reply assistant. Respond in valid JSON with fields: reply (string) and toneDrafts (object of tone->string).'
+          }]
+        });
+      } catch (_) {
+        useVision = false;
+        session = await api.create({
+          expectedInputs: [{ type: 'text', languages: ['en'] }],
+          expectedOutputs
+        });
+      }
+
+      const promptText = `Platform: ${payload.platform || 'instagram'}
+Stance: ${payload.stance || 'positive'}
+Tone: ${payload.tone || 'friendly'}
+${payload.postCaption ? `Post Caption: "${payload.postCaption}"` : ''}
+${payload.postVisuals?.description ? `Post Visuals: "${payload.postVisuals.description}"` : ''}
+Incoming Message/Comment: "${payload.incomingText || ''}"
+${payload.userDraftHint ? `User Hint: "${payload.userDraftHint}"` : ''}
+Write a concise, authentic reply matching the incoming language. Return JSON: {"reply": "...", "toneDrafts": {"humorous": "...", "playful": "...", "concise": "..."}}`;
+
+      const promptInput = (useVision && imageBlob)
+        ? [{ role: 'user', content: [{ type: 'text', value: promptText }, { type: 'image', value: imageBlob }] }]
+        : promptText;
+
+      const schema = {
+        type: 'object',
+        properties: {
+          reply: { type: 'string' },
+          toneDrafts: { type: 'object', additionalProperties: { type: 'string' } }
+        },
+        required: ['reply']
+      };
+
+      let raw = '';
+      try {
+        raw = await session.prompt(promptInput, { responseConstraint: schema });
+      } catch (_) {
+        raw = await session.prompt(useVision && imageBlob ? promptInput : promptText);
+      }
+
+      let clean = (raw || '').trim();
+      if (clean.startsWith('```')) {
+        clean = clean.replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '');
+      }
+      try {
+        const parsed = JSON.parse(clean);
+        return { success: true, reply: parsed.reply || clean, toneDrafts: parsed.toneDrafts || {} };
+      } catch (_) {
+        return { success: true, reply: clean, toneDrafts: {} };
+      }
+    } catch (err) {
+      return { success: false, error: err?.message || 'Chrome Built-in AI generation failed.' };
+    } finally {
+      try {
+        if (session && typeof session.destroy === 'function') session.destroy();
+      } catch (_) {}
     }
   }
 

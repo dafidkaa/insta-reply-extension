@@ -22,7 +22,7 @@
       <a href="https://github.com/sponsors/seventhmoon" target="_blank" rel="noopener noreferrer" class="sponsor-badge-btn" id="sponsorHeaderBtn" title="Sponsor InstaReply AI on GitHub">
         <span class="heart-icon">💖</span> Sponsor
       </a>
-      <span class="version-badge">v1.4.3</span>
+      <span class="version-badge">v1.4.4</span>
     </div>
   </header>
 
@@ -151,21 +151,21 @@
         <div class="form-group mb-12">
           <label for="providerSelect" class="section-label">AI Model Provider</label>
           <select id="providerSelect" class="select-input provider-combobox">
+            <optgroup label="🖥️ Offline / Local Models">
+              <option value="edge_ai" selected>✨ Chrome Built-in AI — Gemini Nano (Default, No API Key)</option>
+              <option value="local_llm">🖥️ Local LLM (Ollama / LM Studio)</option>
+            </optgroup>
             <optgroup label="🌐 Online / Cloud Models">
-              <option value="gemini" selected>✨ Google Gemini API (Recommended)</option>
+              <option value="gemini">✨ Google Gemini API (Cloud)</option>
               <option value="groq">⚡ Groq Cloud (Free & Ultra-Fast LPU)</option>
               <option value="openrouter">🌍 OpenRouter (Free Multi-Model Hub)</option>
               <option value="custom_openai">🔌 Custom OpenAI-Compatible (GitHub / Mistral / Azure)</option>
-            </optgroup>
-            <optgroup label="🖥️ Offline / Local Models">
-              <option value="local_llm">🖥️ Local LLM (Ollama / LM Studio)</option>
-              <option value="edge_ai">📱 Chrome Built-in Prompt API (Gemini Nano)</option>
             </optgroup>
           </select>
         </div>
 
         <!-- Gemini Settings -->
-        <div id="gemini-settings" class="provider-settings-panel">
+        <div id="gemini-settings" class="provider-settings-panel hidden">
           <div class="form-group">
             <label for="geminiApiKey">Gemini API Key</label>
             <div class="input-with-action">
@@ -291,19 +291,43 @@
         </div>
 
         <!-- Edge AI Settings -->
-        <div id="edge-ai-settings" class="provider-settings-panel hidden">
+        <div id="edge-ai-settings" class="provider-settings-panel">
           <div class="info-box">
-            <span class="info-icon">💡</span>
+            <span class="info-icon">✨</span>
             <div>
-              <strong>Chrome Built-in Prompt API (Gemini Nano)</strong>
-              <p>Runs offline directly on your machine with zero latency and full privacy.</p>
+              <strong>Chrome Built-in AI (Gemini Nano)</strong>
+              <p>Runs locally on-device with zero API keys, full privacy, and multimodal image &amp; video-frame vision.</p>
             </div>
           </div>
           <div id="edgeAiStatus" class="status-indicator">
-            Checking browser capability...
+            Checking Chrome Built-in AI capability...
+          </div>
+          <div id="edgeAiDownloadArea" class="edge-ai-actions hidden">
+            <button type="button" id="edgeAiDownloadBtn" class="btn btn-primary btn-sm w-full">
+              ⬇️ Download &amp; Initialize Gemini Nano
+            </button>
+            <div id="edgeAiProgressWrapper" class="edge-ai-progress-wrapper hidden">
+              <div class="edge-ai-progress-bar">
+                <div id="edgeAiProgressFill" class="edge-ai-progress-fill" style="width: 0%"></div>
+              </div>
+              <span id="edgeAiProgressLabel" class="hint-text">Preparing download...</span>
+            </div>
+          </div>
+          <div id="edgeAiFallbackArea" class="edge-ai-actions hidden">
+            <p class="hint-text">
+              Requires Desktop Chrome 138+ (&ge;22 GB free disk, &ge;16 GB RAM or &gt;4 GB VRAM). Or switch to a free cloud provider:
+            </p>
+            <div class="edge-ai-fallback-row">
+              <button type="button" id="switchToGeminiBtn" class="btn btn-secondary btn-sm flex-1">
+                ✨ Use Gemini API
+              </button>
+              <button type="button" id="switchToGroqBtn" class="btn btn-secondary btn-sm flex-1">
+                ⚡ Use Groq (Free)
+              </button>
+            </div>
           </div>
           <p class="hint-text">
-            Requires Chrome 127+ with <a href="chrome://flags/#prompt-api-for-gemini-nano" target="_blank">Chrome Prompt API</a> flag enabled.
+            Zero setup on supported Chrome desktop builds. Switch providers anytime above for cloud reasoning or extra languages.
           </p>
         </div>
 

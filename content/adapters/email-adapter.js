@@ -141,16 +141,20 @@
         latestEmailBody
       ].filter(Boolean).join('\n').trim();
 
+      const isNewEmail = !latestEmailBody;
+
       return {
         platform: 'email',
-        contextType: latestEmailBody ? 'dm' : 'post_draft',
+        contextType: isNewEmail ? 'new_message' : 'dm',
+        replyMode: isNewEmail ? 'new_message' : 'dm',
         postId: subject || 'email_thread',
         author: senderName,
         postAuthor: senderName,
         postCaption: postCaption || subject,
-        incomingText: latestEmailBody || existingDraft || subject,
+        incomingText: latestEmailBody || '',
         incomingAuthor: senderName,
         isSpecificCommentReply: Boolean(latestEmailBody),
+        userDraftHint: existingDraft,
         draftNotes: existingDraft,
         postVisuals: { description: '', thumbnailUrl: '', mediaType: 'none' },
         toneBias: 'professional'

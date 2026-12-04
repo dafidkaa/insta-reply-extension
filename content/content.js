@@ -54,7 +54,7 @@
     try {
       const activeReel = findActiveReelContainer();
       if (activeReel && !searchRoots.includes(activeReel)) searchRoots.push(activeReel);
-    } catch (_) {}
+    } catch (_) { }
 
     for (const root of searchRoots) {
       if (!root) continue;
@@ -337,7 +337,7 @@
       }, { once: true });
       (document.head || document.documentElement).appendChild(script);
       window.postMessage({ type: 'INSTAREPLY_INIT_BRIDGE_AUTH', token: BRIDGE_AUTH_TOKEN }, '*');
-    } catch (_) {}
+    } catch (_) { }
   }
 
   /**
@@ -385,9 +385,9 @@
     const activePlatform = typeof SocialPlatformDetector !== 'undefined'
       ? SocialPlatformDetector.detectPlatform()
       : (window.location.hostname.includes('twitter.com') || window.location.hostname.includes('x.com') ? 'x' :
-         window.location.hostname.includes('linkedin.com') ? 'linkedin' :
-         window.location.hostname.includes('threads.net') ? 'threads' :
-         window.location.hostname.includes('facebook.com') || window.location.hostname.includes('fb.com') ? 'facebook' : 'instagram');
+        window.location.hostname.includes('linkedin.com') ? 'linkedin' :
+          window.location.hostname.includes('threads.net') ? 'threads' :
+            window.location.hostname.includes('facebook.com') || window.location.hostname.includes('fb.com') ? 'facebook' : 'instagram');
 
     if (activePlatform === 'instagram') {
       // 1. Instagram Stories Reply Inputs
@@ -739,15 +739,28 @@
         }
       });
 
-      // Check individual DM composer bars
+      // Check individual DM composer bars (fullscreen /direct/ AND floating PIP mini-windows)
+      const dmPruneScopes = new Set();
       document.querySelectorAll('.ig-dm-composer, div[role="main"] div[contenteditable="true"]').forEach((el) => {
-        const row = el.closest('.ig-dm-composer') || el.closest('form') || el.parentElement;
-        if (row) {
-          const btns = row.querySelectorAll('.instareply-shortcut-btn');
-          if (btns.length > 1) {
-            for (let i = 1; i < btns.length; i++) {
-              btns[i].remove();
-            }
+        const row = el.closest('.ig-dm-composer') || findDmPillContainer(el) || el.closest('form') || el.parentElement;
+        if (row) dmPruneScopes.add(row);
+      });
+      findDmInputElements().forEach((el) => {
+        const pill = findDmPillContainer(el);
+        if (pill) dmPruneScopes.add(pill);
+      });
+      dmPruneScopes.forEach((row) => {
+        const wrappers = Array.from(row.querySelectorAll('.instareply-composer-actions'));
+        if (wrappers.length > 1) {
+          for (let i = 1; i < wrappers.length; i++) {
+            wrappers[i].remove();
+          }
+        }
+        const btns = row.querySelectorAll('.instareply-shortcut-btn');
+        if (btns.length > 1) {
+          for (let i = 1; i < btns.length; i++) {
+            const w = btns[i].closest('.instareply-composer-actions');
+            (w || btns[i]).remove();
           }
         }
       });
@@ -973,7 +986,7 @@
       if (cloneText && !isCommentMetadata(cloneText, cleanAuthor) && cloneText.length > 1) {
         return cleanCommentString(cloneText, cleanAuthor);
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // 3. Fallback: Search all spans for valid candidate texts and pick the richest/longest
     const candidates = [];
@@ -1076,8 +1089,8 @@
         const aria = (el.getAttribute('aria-label') || el.getAttribute('title') || '').trim();
         if (!aria) continue;
         const match = aria.match(/(?:reply to|responder a|antworten an|répondre à|rispondi a|回覆|回复|返信|답글(?:\s*달기)?)\s+@?([a-zA-Z0-9._]+)/i) ||
-                      aria.match(/@?([a-zA-Z0-9._]+)(?:님에게\s*답글|에게\s*답글|에\s*답글|に返信)/i) ||
-                      aria.match(/@([a-zA-Z0-9._]+)/);
+          aria.match(/@?([a-zA-Z0-9._]+)(?:님에게\s*답글|에게\s*답글|에\s*답글|に返信)/i) ||
+          aria.match(/@([a-zA-Z0-9._]+)/);
         if (match && match[1] && !banned.has(match[1].toLowerCase())) {
           return match[1];
         }
@@ -1094,9 +1107,9 @@
         }
         const alt = img.getAttribute('alt') || '';
         const match = alt.match(/^([a-zA-Z0-9._]+)['’]s profile picture/i) ||
-                      alt.match(/^([a-zA-Z0-9._]+) 的大頭貼照/i) ||
-                      alt.match(/^([a-zA-Z0-9._]+) 的头像/i) ||
-                      alt.match(/^([a-zA-Z0-9._]+)のプロフィール写真/i);
+          alt.match(/^([a-zA-Z0-9._]+) 的大頭貼照/i) ||
+          alt.match(/^([a-zA-Z0-9._]+) 的头像/i) ||
+          alt.match(/^([a-zA-Z0-9._]+)のプロフィール写真/i);
         if (match && match[1] && !banned.has(match[1].toLowerCase())) {
           return match[1];
         }
@@ -1227,7 +1240,7 @@
       const aria = el.getAttribute('aria-label') || '';
       if (aria) {
         const ariaMatch = aria.match(/(?:replying to|reply to|responder a|antworten an|répondre à|rispondi a|回覆|回复|返信|답글(?:\s*달기)?)\s+@?([a-zA-Z0-9._]+)/i) ||
-                          aria.match(/@?([a-zA-Z0-9._]+)(?:님에게\s*답글|에게\s*답글|에\s*답글|に返信)/i);
+          aria.match(/@?([a-zA-Z0-9._]+)(?:님에게\s*답글|에게\s*답글|에\s*답글|に返信)/i);
         if (ariaMatch && ariaMatch[1] && !banned.has(ariaMatch[1].toLowerCase())) {
           return ariaMatch[1];
         }
@@ -1237,7 +1250,7 @@
         const txt = el.textContent?.trim() || '';
         if (txt.length > 0 && txt.length < 60) {
           const txtMatch = txt.match(/(?:replying to|responder a|antworten an|répondre à|rispondi a|回覆|回复|返信|답글(?:\s*달기)?)\s+@?([a-zA-Z0-9._]+)/i) ||
-                           txt.match(/@?([a-zA-Z0-9._]+)(?:님에게\s*답글|에게\s*답글|에\s*답글|に返信)/i);
+            txt.match(/@?([a-zA-Z0-9._]+)(?:님에게\s*답글|에게\s*답글|에\s*답글|に返信)/i);
           if (txtMatch && txtMatch[1] && !banned.has(txtMatch[1].toLowerCase())) {
             return txtMatch[1];
           }
@@ -1291,15 +1304,15 @@
       const text = el.textContent?.trim().replace(/^@/, '') || '';
       const href = el.getAttribute('href') || '';
       const matchesAuthor = text.toLowerCase() === clean.toLowerCase() ||
-                            href.toLowerCase().includes(`/${clean.toLowerCase()}`);
+        href.toLowerCase().includes(`/${clean.toLowerCase()}`);
 
       if (!matchesAuthor) continue;
 
       // Ensure this is a comment and NOT the post author header
       const commentItem = findCommentContainer(el) ||
-                          el.closest('li') ||
-                          el.closest('.ig-comment') ||
-                          el.closest('ul > div');
+        el.closest('li') ||
+        el.closest('.ig-comment') ||
+        el.closest('ul > div');
 
       if (!commentItem) continue;
 
@@ -1421,7 +1434,7 @@
             postId,
             timestamp: Date.now()
           };
-        } catch (_) {}
+        } catch (_) { }
       });
 
       async function resolveCommentContext() {
@@ -1430,7 +1443,7 @@
 
         try {
           targetReplyBtn.click();
-        } catch (_) {}
+        } catch (_) { }
 
         await new Promise(r => setTimeout(r, 60));
 
@@ -1642,12 +1655,13 @@
         const hasBorder = (bT > 0 || bR > 0 || bB > 0 || bL > 0) && s.borderStyle !== 'none';
 
         const h = curr.offsetHeight;
-        // Instagram DM composer pill: rounded corners (>=14px) and height ~28px-100px
-        if (maxR >= 14 && h >= 28 && h <= 100) {
+        const maxAllowedHeight = Math.min(420, Math.round((window.innerHeight || 900) * 0.55));
+        // Instagram DM composer pill: rounded corners (>=14px) and height ~28px-420px (supports multi-line + photo attachments)
+        if (maxR >= 14 && h >= 28 && h <= maxAllowedHeight) {
           bestPill = curr;
           break;
         }
-        if (hasBorder && h >= 28 && h <= 80) {
+        if (hasBorder && h >= 28 && h <= maxAllowedHeight) {
           if (!bestPill) bestPill = curr;
         }
       }
@@ -1903,13 +1917,21 @@
       if (pRect.width > 0) {
         otherButtons.forEach(b => {
           const bRect = b.getBoundingClientRect();
-          if (bRect.width > 0 && bRect.height > 0) {
+          // Only offset away from right-side action buttons (Send, Mic, Like, Gallery) — ignore left Emoji or top-left attachment close (×) buttons
+          const isOnRightSide = bRect.left >= pRect.left + pRect.width * 0.55;
+          if (bRect.width > 0 && bRect.height > 0 && isOnRightSide) {
             const fromRight = pRect.right - bRect.left + 8;
-            if (fromRight > rightOffset && fromRight < pRect.width - 40) {
+            if (fromRight > rightOffset && fromRight < pRect.width * 0.45) {
               rightOffset = Math.round(fromRight);
             }
           }
         });
+        // When the DM composer expands (multi-line text or photo attachment), anchor cleanly to the bottom action bar
+        if (pRect.height > 76) {
+          btn.style.setProperty('top', 'auto', 'important');
+          btn.style.setProperty('bottom', '10px', 'important');
+          btn.style.setProperty('transform', 'none', 'important');
+        }
       }
       btn.style.setProperty('right', `${Math.max(rightOffset, 14)}px`, 'important');
     } else {
@@ -2650,10 +2672,15 @@
           if (!dmRow.querySelector('.instareply-shortcut-btn')) {
             dmRow.querySelectorAll('.instareply-composer-actions').forEach(el => el.remove());
           } else {
+            const existingWrappers = Array.from(dmRow.querySelectorAll('.instareply-composer-actions'));
+            for (let i = 1; i < existingWrappers.length; i++) {
+              existingWrappers[i].remove();
+            }
             const existingBtns = dmRow.querySelectorAll('.instareply-shortcut-btn');
             if (existingBtns.length > 0) {
               for (let i = 1; i < existingBtns.length; i++) {
-                existingBtns[i].remove();
+                const w = existingBtns[i].closest('.instareply-composer-actions');
+                (w || existingBtns[i]).remove();
               }
               inputEl.dataset.instareplyInjected = 'true';
               return;
@@ -2816,7 +2843,7 @@
             btn.title = `⚡ 1-Click Quick Reply (${contextLabel}): Generate & insert directly (Shift+Click for Assistant Dialog)`;
           }
         }
-      } catch (_) {}
+      } catch (_) { }
     })();
 
     actionsWrapper.appendChild(quickBtn);
@@ -2885,8 +2912,8 @@
       const form = btn.closest('form');
       if (form) {
         return form.querySelector('div[role="textbox"][contenteditable="true"]') ||
-               form.querySelector('textarea:not([aria-hidden="true"])') ||
-               form.querySelector('textarea');
+          form.querySelector('textarea:not([aria-hidden="true"])') ||
+          form.querySelector('textarea');
       }
       const container = btn.closest('article') || btn.closest('div[role="dialog"]');
       if (container) {
@@ -2894,27 +2921,27 @@
       }
     } else if (contextType === 'story') {
       const storyContainer = btn.closest('.ig-story-composer') ||
-                             findStoryPillContainer(btn) ||
-                             findActiveStoryContainer(btn) ||
-                             btn.parentElement;
+        findStoryPillContainer(btn) ||
+        findActiveStoryContainer(btn) ||
+        btn.parentElement;
       if (storyContainer) {
         return storyContainer.querySelector('textarea:not([aria-hidden="true"])') ||
-               storyContainer.querySelector('input[type="text"]') ||
-               storyContainer.querySelector('input:not([type])') ||
-               storyContainer.querySelector('div[role="textbox"][contenteditable="true"]') ||
-               storyContainer.querySelector('div[contenteditable="true"]') ||
-               storyContainer.querySelector('textarea') ||
-               storyContainer.querySelector('input');
+          storyContainer.querySelector('input[type="text"]') ||
+          storyContainer.querySelector('input:not([type])') ||
+          storyContainer.querySelector('div[role="textbox"][contenteditable="true"]') ||
+          storyContainer.querySelector('div[contenteditable="true"]') ||
+          storyContainer.querySelector('textarea') ||
+          storyContainer.querySelector('input');
       }
     } else if (contextType === 'dm') {
       const dmContainer = btn.closest('.ig-dm-composer') ||
-                          findDmPillContainer(btn) ||
-                          findChatContainerForElement(btn) ||
-                          btn.parentElement;
+        findDmPillContainer(btn) ||
+        findChatContainerForElement(btn) ||
+        btn.parentElement;
       if (dmContainer) {
         return dmContainer.querySelector('div[role="textbox"][contenteditable="true"]') ||
-               dmContainer.querySelector('div[contenteditable="true"]') ||
-               dmContainer.querySelector('textarea');
+          dmContainer.querySelector('div[contenteditable="true"]') ||
+          dmContainer.querySelector('textarea');
       }
     }
     return null;
@@ -2977,7 +3004,7 @@
           return `dm_t_${hrefMatch[1]}`;
         }
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // 3. Floating PIP chat window or thread partner fallback
     const cleanAuthor = (partnerAuthor || '').trim().toLowerCase().replace(/^@/, '');
@@ -3100,7 +3127,7 @@
           return name;
         }
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // 5. Check document.title: e.g. "Jane Doe (@janedoe) • Direct" or "janedoe • Direct"
     if (document.title && document.title.includes('Direct')) {
@@ -3503,7 +3530,7 @@
           maxVisibleArea = visibleArea;
           bestVideo = v;
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     return bestVideo || candidateList[0] || videos[0];
@@ -3558,7 +3585,7 @@
   function extractReelAuthor(reelContainer) {
     // 1. If on dedicated /reel/ or /reels/ URL, check canonical title/og/JSON-LD first
     const isDedicatedRoute = window.location.pathname.startsWith('/reel/') ||
-                             (window.location.pathname.startsWith('/reels/') && !window.location.pathname.startsWith('/reels/videos'));
+      (window.location.pathname.startsWith('/reels/') && !window.location.pathname.startsWith('/reels/videos'));
     if (isDedicatedRoute) {
       const canonical = extractPostAuthor(reelContainer);
       if (canonical) return canonical;
@@ -3629,7 +3656,7 @@
   function extractReelCaption(reelContainer, postAuthor = '') {
     // 1. If on dedicated /reel/ or /reels/ URL, check canonical h1/og:desc/title/JSON-LD first
     const isDedicatedRoute = window.location.pathname.startsWith('/reel/') ||
-                             (window.location.pathname.startsWith('/reels/') && !window.location.pathname.startsWith('/reels/videos'));
+      (window.location.pathname.startsWith('/reels/') && !window.location.pathname.startsWith('/reels/videos'));
     if (isDedicatedRoute) {
       const canonical = extractPostCaption(reelContainer, postAuthor);
       if (canonical) return canonical;
@@ -3692,7 +3719,7 @@
 
     // 1. Check meta tags (authoritative for dedicated /reel/ and /reels/ routes)
     const ogImage = document.querySelector('meta[property="og:image"]')?.content ||
-                    document.querySelector('meta[name="twitter:image"]')?.content;
+      document.querySelector('meta[name="twitter:image"]')?.content;
     if (ogImage && ogImage.startsWith('http')) {
       thumbnailUrl = ogImage;
     }
@@ -3798,9 +3825,9 @@
     // 7. Fallback on dedicated single-post or reel URL
     if (isDedicatedPostOrReelRoute()) {
       return document.querySelector('article') ||
-             document.querySelector('main') ||
-             document.querySelector('div[role="main"]') ||
-             document.querySelector('.ig-post-card') || null;
+        document.querySelector('main') ||
+        document.querySelector('div[role="main"]') ||
+        document.querySelector('.ig-post-card') || null;
     }
 
     return null;
@@ -3907,9 +3934,9 @@
         }
 
         const commentItem = findCommentContainer(link) ||
-                            link.closest('li') ||
-                            link.closest('.ig-comment') ||
-                            link.closest('ul > div');
+          link.closest('li') ||
+          link.closest('.ig-comment') ||
+          link.closest('ul > div');
 
         if (!commentItem) continue;
 
@@ -4003,7 +4030,7 @@
     // 2. Open Graph description & document.title on dedicated post/reel URLs (authoritative)
     if (!standardCaption && isDedicatedPost) {
       const ogDesc = document.querySelector('meta[property="og:description"]')?.content ||
-                     document.querySelector('meta[name="description"]')?.content || '';
+        document.querySelector('meta[name="description"]')?.content || '';
       if (ogDesc) {
         // IG format: "1,234 likes, 56 comments - user on Date: \"Caption here\""
         const quoteMatch = ogDesc.match(/:\s*[“"']([^”"']{3,})[”"']/);
@@ -4048,7 +4075,7 @@
               }
             }
           }
-        } catch (_) {}
+        } catch (_) { }
       }
     }
 
@@ -4184,7 +4211,7 @@
     // 1. On dedicated post/reel URLs, document.title and Open Graph title are authoritative and unpolluted
     const pageTitle = (document.title || '').trim();
     const ogTitle = document.querySelector('meta[property="og:title"]')?.content ||
-                    document.querySelector('meta[name="twitter:title"]')?.content || '';
+      document.querySelector('meta[name="twitter:title"]')?.content || '';
 
     // Instagram title formats:
     // - "Name (@handle) on Instagram: ..."
@@ -4224,7 +4251,7 @@
           if (c) return c;
         }
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // 3. Try post header links inside container or article (strictly inside header)
     const headerLinks = container.querySelectorAll(
@@ -4277,7 +4304,7 @@
    */
   function extractPostVisuals(container) {
     const isDedicatedPost = isDedicatedPostOrReelRoute();
-    
+
     // Find the closest article or media root
     let target = container ? (container.closest('article') || (container.matches && container.matches('article') ? container : null)) : null;
     if (!target && isDedicatedPost) {
@@ -4358,7 +4385,7 @@
     if (isDedicatedPost || !thumbnailUrl) {
       if (!thumbnailUrl) {
         const ogImage = document.querySelector('meta[property="og:image"]')?.content ||
-                        document.querySelector('meta[name="twitter:image"]')?.content;
+          document.querySelector('meta[name="twitter:image"]')?.content;
         if (ogImage && ogImage.startsWith('http')) {
           thumbnailUrl = ogImage;
         }
@@ -4416,7 +4443,7 @@
           }
         }
       }
-    } catch (_) {}
+    } catch (_) { }
     return '';
   }
 
@@ -4425,7 +4452,7 @@
    * - Commenting directly on someone's post vs replying to an individual comment
    * - Whether the current user is the post creator or an outside visitor
    */
-  function determineReplyRelationship({ contextType, isSpecificCommentReply, author, postAuthor }) {
+  function determineReplyRelationship({ contextType, isSpecificCommentReply, author, postAuthor, incomingText = '' }) {
     const currentUsername = detectCurrentUser();
     const isCurrentUserPostAuthor = Boolean(
       currentUsername &&
@@ -4433,11 +4460,19 @@
       currentUsername.toLowerCase() === postAuthor.toLowerCase()
     );
 
-    let replyMode = 'post_comment'; // 'post_comment' | 'comment_reply' | 'dm' | 'story_reply'
+    let replyMode = 'post_comment'; // 'post_draft' | 'new_message' | 'post_comment' | 'comment_reply' | 'dm' | 'story_reply'
     let relationshipSummary = '';
     let target = '';
 
-    if (contextType === 'story') {
+    if (contextType === 'post_draft') {
+      replyMode = 'post_draft';
+      target = 'New Post';
+      relationshipSummary = 'Drafting a new original post';
+    } else if (contextType === 'new_message' || (contextType === 'dm' && !String(incomingText || '').trim())) {
+      replyMode = 'new_message';
+      target = author || 'Recipient';
+      relationshipSummary = author ? `Drafting a new message to ${author}` : 'Drafting a new message';
+    } else if (contextType === 'story') {
       replyMode = 'story_reply';
       target = postAuthor || author || 'Story Author';
       if (isCurrentUserPostAuthor) {
@@ -4489,8 +4524,8 @@
     const currentPostId = contextType === 'story'
       ? extractStoryIdentifier(inputEl || triggerBtn, specificComment?.author)
       : (contextType === 'dm'
-          ? extractDmIdentifier(inputEl || triggerBtn, specificComment?.author)
-          : extractPostIdentifier(findPostContainer(inputEl || triggerBtn)));
+        ? extractDmIdentifier(inputEl || triggerBtn, specificComment?.author)
+        : extractPostIdentifier(findPostContainer(inputEl || triggerBtn)));
 
     // If card is already open on this input/comment for the SAME post/thread, toggle it closed
     if (
@@ -4572,7 +4607,7 @@
           activeVideo.pause();
           activeVideo.dataset.instareplyPaused = 'true';
         }
-      } catch (_) {}
+      } catch (_) { }
     } else if (contextType === 'dm') {
       const threadContainer = findActiveDmThreadContainer(inputEl || triggerBtn);
       postAuthor = extractDmPartner(threadContainer, inputEl);
@@ -4623,8 +4658,8 @@
     const postId = contextType === 'story'
       ? extractStoryIdentifier(inputEl || triggerBtn, postAuthor)
       : (contextType === 'dm'
-          ? extractDmIdentifier(inputEl || triggerBtn, specificComment?.author || postAuthor)
-          : extractPostIdentifier(postContainer, postAuthor, postCaption));
+        ? extractDmIdentifier(inputEl || triggerBtn, specificComment?.author || postAuthor)
+        : extractPostIdentifier(postContainer, postAuthor, postCaption));
 
     // Extract Context
     let context;
@@ -4663,8 +4698,9 @@
       };
     } else {
       context = extractContext(inputEl, contextType, postContainer);
-      context.contextType = context.contextType || contextType;
-      context.postId = (contextType === 'dm' && activePlat === 'instagram')
+      const resolvedContextType = context.contextType || contextType || 'comment';
+      context.contextType = resolvedContextType;
+      context.postId = (resolvedContextType === 'dm' && activePlat === 'instagram')
         ? extractDmIdentifier(inputEl || triggerBtn, context.author)
         : (context.postId || postId || extractPostIdentifier(postContainer, context.postAuthor, context.postCaption));
       if (!context.postCaption) context.postCaption = postCaption;
@@ -4672,12 +4708,18 @@
       if (!context.postVisuals) context.postVisuals = postVisuals;
 
       const rel = determineReplyRelationship({
-        contextType,
-        isSpecificCommentReply: Boolean(context.isSpecificCommentReply),
+        contextType: resolvedContextType,
+        isSpecificCommentReply: resolvedContextType === 'post_draft' || resolvedContextType === 'new_message' ? false : Boolean(context.isSpecificCommentReply),
         author: context.author,
-        postAuthor: context.postAuthor
+        postAuthor: context.postAuthor,
+        incomingText: context.incomingText || ''
       });
       Object.assign(context, rel);
+      contextType = resolvedContextType;
+    }
+
+    if (contextType === 'post_draft' || context.replyMode === 'post_draft') {
+      currentStance = 'hook';
     }
 
     lastContextData = { ...context, contextType, postId: context.postId || postId };
@@ -4701,7 +4743,7 @@
         action: 'UPDATE_ACTIVE_REPLY_CONTEXT',
         context: lastContextData
       });
-    } catch (_) {}
+    } catch (_) { }
 
     // Create & Position Card
     activeCard = createCardDOM(context);
@@ -4735,15 +4777,24 @@
 
     if (activeAdapter && typeof activeAdapter.extractContext === 'function') {
       const platContext = activeAdapter.extractContext(inputEl, postContainer);
+      const resolvedPlatContextType = platContext.contextType || contextType || 'comment';
+      const isDraftingNew = resolvedPlatContextType === 'post_draft' ||
+        resolvedPlatContextType === 'new_message' ||
+        (resolvedPlatContextType === 'dm' && !String(platContext.incomingText || '').trim());
       return {
         ...platContext,
-        contextType: platContext.contextType || contextType || 'comment',
+        contextType: resolvedPlatContextType,
+        replyMode: platContext.replyMode || (resolvedPlatContextType === 'post_draft' ? 'post_draft' : (isDraftingNew ? 'new_message' : undefined)),
         author: platContext.author || '',
         incomingText: platContext.incomingText || '',
         postCaption: platContext.postCaption || '',
         postAuthor: platContext.postAuthor || '',
         postVisuals: platContext.postVisuals || { description: '', thumbnailUrl: '', mediaType: 'image' },
-        isSpecificCommentReply: Boolean(platContext.incomingText && platContext.author),
+        isSpecificCommentReply: isDraftingNew
+          ? false
+          : (typeof platContext.isSpecificCommentReply === 'boolean'
+            ? platContext.isSpecificCommentReply
+            : Boolean(platContext.incomingText && platContext.author && resolvedPlatContextType === 'comment')),
         userDraftHint: userDraftHint,
         platform: activePlat
       };
@@ -4889,7 +4940,7 @@
         toast.style.transform = 'translateY(12px)';
         setTimeout(() => toast.remove(), 300);
       }, 2200);
-    } catch (_) {}
+    } catch (_) { }
   }
 
   /**
@@ -4983,16 +5034,31 @@
         ...(explicitContext || {})
       };
 
-      // Synchronize lastContextData with active comment reply context
+      const resolvedQuickContextType = contextData.contextType || contextType || 'comment';
+      const isQuickDraftingNew = resolvedQuickContextType === 'post_draft' ||
+        resolvedQuickContextType === 'new_message' ||
+        (resolvedQuickContextType === 'dm' && !String(contextData.incomingText || '').trim());
+      const resolvedQuickReplyMode = contextData.replyMode || (
+        resolvedQuickContextType === 'post_draft' ? 'post_draft'
+          : isQuickDraftingNew ? 'new_message'
+            : resolvedQuickContextType === 'story' ? 'story_reply'
+              : resolvedQuickContextType === 'dm' ? 'dm'
+                : 'post_comment'
+      );
+
+      // Synchronize lastContextData with active context
       lastContextData = {
         ...contextData,
-        contextType: contextData.contextType || contextType,
-        isSpecificCommentReply: contextData.isSpecificCommentReply || Boolean(contextData.author),
+        contextType: resolvedQuickContextType,
+        replyMode: resolvedQuickReplyMode,
+        isSpecificCommentReply: isQuickDraftingNew ? false : (contextData.isSpecificCommentReply || Boolean(contextData.author && resolvedQuickContextType === 'comment')),
         timestamp: Date.now()
       };
 
       const quickTone = normalizeToneName(explicitTone || config.quickReplyTone || config.defaultTone || 'friendly');
-      const quickStance = (config.defaultStance || 'positive').toLowerCase().trim();
+      const quickStance = resolvedQuickContextType === 'post_draft'
+        ? 'hook'
+        : (config.defaultStance || 'positive').toLowerCase().trim();
       const replyLanguage = config.replyLanguage || 'auto';
 
       let replyText = '';
@@ -5021,8 +5087,8 @@
         const payload = {
           platform: activePlat,
           charLimit: effectiveLimit,
-          contextType: contextData.contextType || contextType,
-          replyMode: contextData.replyMode || (contextType === 'story' ? 'story_reply' : contextType === 'dm' ? 'dm_reply' : 'post_comment'),
+          contextType: resolvedQuickContextType,
+          replyMode: resolvedQuickReplyMode,
           isCurrentUserPostAuthor: Boolean(contextData.isCurrentUserPostAuthor),
           relationshipSummary: contextData.relationshipSummary || '',
           incomingText: contextData.incomingText || '',
@@ -5030,7 +5096,7 @@
           postAuthor: contextData.postAuthor || '',
           postVisuals: contextData.postVisuals || { description: '', thumbnailUrl: '', mediaType: 'image' },
           author: contextData.author || '',
-          isSpecificCommentReply: Boolean(contextData.isSpecificCommentReply),
+          isSpecificCommentReply: Boolean(lastContextData.isSpecificCommentReply),
           userDraftHint: contextData.userDraftHint || '',
           stance: quickStance,
           tone: quickTone,
@@ -5039,17 +5105,18 @@
           replyLanguage,
           activePersona: config.activePersona || 'auto',
           myVoiceSamples: config.myVoiceSamples || '',
+          knowledgeBase: config.knowledgeBase || '',
+          enableMultimodalVision: config.enableMultimodalVision !== false,
           enableSpamFilter: config.enableSpamFilter !== false
         };
 
         let response = null;
-        if (config.provider === 'edge_ai') {
+        response = await chrome.runtime.sendMessage({
+          action: 'GENERATE_REPLY',
+          payload
+        });
+        if (config.provider === 'edge_ai' && response?.requiresPageContext) {
           response = await generateQuickReplyViaEdgeAI(payload, cacheKey);
-        } else {
-          response = await chrome.runtime.sendMessage({
-            action: 'GENERATE_REPLY',
-            payload
-          });
         }
 
         if (response && response.success && response.reply) {
@@ -5081,7 +5148,7 @@
         // Ensure focus on input so user can review or press Enter to post
         try {
           targetInput.focus();
-        } catch (_) {}
+        } catch (_) { }
 
         // Success indicator
         if (triggerBtn) {
@@ -5271,13 +5338,9 @@
       payload.replyLanguage = currentLanguage || config.replyLanguage || 'auto';
       payload.activePersona = currentPersona || config.activePersona || 'auto';
       payload.myVoiceSamples = config.myVoiceSamples || '';
+      payload.knowledgeBase = config.knowledgeBase || '';
+      payload.enableMultimodalVision = config.enableMultimodalVision !== false;
       payload.enableSpamFilter = config.enableSpamFilter !== false;
-
-      // Check if user chose Edge AI (Prompt API)
-      if (config.provider === 'edge_ai') {
-        await generateViaEdgeAI(payload, cacheKey, thisGenId);
-        return;
-      }
 
       const currentBundled = getBundledTonesFor(normalizedTone);
 
@@ -5301,6 +5364,12 @@
 
       if (activeGenerationContext && activeGenerationContext.promise === requestPromise) {
         activeGenerationContext = null;
+      }
+
+      // If Edge AI is unavailable in background service worker, fall back to Main World page bridge (also supports live <video> frames)
+      if (config.provider === 'edge_ai' && response?.requiresPageContext) {
+        await generateViaEdgeAI(payload, cacheKey, thisGenId);
+        return;
       }
 
       if (response && response.success) {
@@ -5560,7 +5629,7 @@
 
         // Check if there is an active comments container (drawer or feed post)
         const commentsContainer = (activeInputTarget ? findPostContainer(activeInputTarget) : null) ||
-                                  document.querySelector('div[role="dialog"]');
+          document.querySelector('div[role="dialog"]');
         if (!commentsContainer) return;
 
         const seenItems = new Set();
@@ -6456,7 +6525,7 @@
           viewToggleBtn.title = isGrid ? 'Switch to 1-row scrollable ribbon' : 'Switch to expanded grid view';
           try {
             localStorage.setItem('instareply_tone_view', isGrid ? 'grid' : 'ribbon');
-          } catch (_) {}
+          } catch (_) { }
         });
 
         // Restore saved view preference
@@ -6465,7 +6534,7 @@
             tonesWrapper.classList.add('is-grid');
             viewToggleBtn.textContent = '↔ Ribbon';
           }
-        } catch (_) {}
+        } catch (_) { }
       }
     }
 
@@ -6495,7 +6564,7 @@
         setCardActiveLanguage(card, currentLanguage);
         try {
           chrome.storage?.sync?.set({ replyLanguage: currentLanguage });
-        } catch (_) {}
+        } catch (_) { }
         currentVariation = 0;
         executeReplyGeneration();
       });
@@ -6509,7 +6578,7 @@
         currentPersona = personaSelect.value;
         try {
           chrome.storage?.sync?.set({ activePersona: currentPersona });
-        } catch (_) {}
+        } catch (_) { }
         currentVariation = 0;
         executeReplyGeneration();
       });
@@ -6830,7 +6899,7 @@
       if (element._valueTracker) {
         try {
           element._valueTracker.setValue('');
-        } catch (_) {}
+        } catch (_) { }
       }
 
       // Dispatch InputEvent with data
@@ -6842,7 +6911,7 @@
           data: textToInsert
         });
         element.dispatchEvent(inputEvent);
-      } catch (_) {}
+      } catch (_) { }
 
       element.dispatchEvent(new Event('input', { bubbles: true }));
       element.dispatchEvent(new Event('change', { bubbles: true }));
@@ -6858,7 +6927,7 @@
           sel.addRange(range);
         }
         execSuccess = document.execCommand('insertText', false, textToInsert);
-      } catch (_) {}
+      } catch (_) { }
 
       // Only fall back to innerText if execCommand explicitly failed/returned false
       // to avoid duplicating text in Lexical / Draft.js editors
@@ -6882,7 +6951,7 @@
           range.collapse(false);
           sel.removeAllRanges();
           sel.addRange(range);
-        } catch (_) {}
+        } catch (_) { }
       }
     }
 
@@ -6891,7 +6960,7 @@
     // Scroll comment input into view smoothly
     try {
       element.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    } catch (_) {}
+    } catch (_) { }
   }
 
   /**
@@ -7043,9 +7112,9 @@
       const pausedVideo = document.querySelector('video[data-instareply-paused="true"]');
       if (pausedVideo) {
         delete pausedVideo.dataset.instareplyPaused;
-        pausedVideo.play().catch(() => {});
+        pausedVideo.play().catch(() => { });
       }
-    } catch (_) {}
+    } catch (_) { }
 
     if (activeCard && activeCard.parentNode) {
       activeCard.parentNode.removeChild(activeCard);
@@ -7174,7 +7243,7 @@
           card.style.height = `${h}px`;
         }
       }
-    } catch (_) {}
+    } catch (_) { }
 
     function onPointerDown(e) {
       isResizing = true;
@@ -7219,7 +7288,7 @@
       try {
         localStorage.setItem('instareply_card_width', String(card.offsetWidth));
         localStorage.setItem('instareply_card_height', String(card.offsetHeight));
-      } catch (_) {}
+      } catch (_) { }
     }
 
     grip.addEventListener('pointerdown', onPointerDown);
@@ -7267,7 +7336,7 @@
     try {
       const cfg = await getConfig();
       if (cfg?.activePersona) currentPersona = cfg.activePersona;
-    } catch (_) {}
+    } catch (_) { }
   })();
   try {
     if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
@@ -7284,7 +7353,7 @@
         getConfig();
       });
     }
-  } catch (_) {}
+  } catch (_) { }
 
   /**
    * Scans the current page for visible comments, reviews, or discussion items for Inbox Zero Triage Mode
@@ -7379,7 +7448,7 @@
             const origOutline = entry.node.style.outline;
             entry.node.style.outline = '2px solid #8b5cf6';
             setTimeout(() => { entry.node.style.outline = origOutline; }, 1800);
-          } catch (_) {}
+          } catch (_) { }
         }
         const activePlat = typeof SocialPlatformDetector !== 'undefined' ? SocialPlatformDetector.detectPlatform() : 'instagram';
         const baseCtx = entry ? {

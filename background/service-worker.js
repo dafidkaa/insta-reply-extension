@@ -1,7 +1,7 @@
 // InstaReply AI - Background Service Worker (Manifest V3)
 
 const DEFAULT_CONFIG = {
-  provider: 'gemini', // 'gemini' | 'groq' | 'openrouter' | 'custom_openai' | 'edge_ai' | 'local_llm'
+  provider: 'edge_ai', // 'edge_ai' | 'gemini' | 'groq' | 'openrouter' | 'custom_openai' | 'local_llm'
   geminiApiKey: '',
   geminiModel: 'gemini-1.5-flash',
   groqApiKey: '',
@@ -838,7 +838,43 @@ async function handleTestConnection(config) {
     }
 
     if (config.provider === 'edge_ai') {
-      return { success: true, message: 'Edge AI runs locally on device via Chrome Built-in Prompt API.' };
+      const api = getChromePromptApi();
+      if (!api) {
+        return {
+          success: false,
+          requiresPageContext: true,
+          error: 'Chrome Built-in Prompt API is unavailable in the background worker.'
+        };
+      }
+      const status = await checkChromePromptAvailability(api);
+      if (status.textAvailability === 'unavailable' || status.textAvailability === 'no') {
+        return {
+          success: false,
+          error: 'Gemini Nano is unavailable on this device. Requires Desktop Chrome 138+ with >=22 GB free disk and >=16 GB RAM (or >4 GB VRAM).'
+        };
+      }
+      if (status.textAvailability === 'downloadable' || status.textAvailability === 'after-download') {
+        return {
+          success: true,
+          status: 'downloadable',
+          supportsVision: status.supportsVision,
+          message: `Gemini Nano is supported${status.supportsVision ? ' (with Vision)' : ''} and ready to download on first use.`
+        };
+      }
+      if (status.textAvailability === 'downloading') {
+        return {
+          success: true,
+          status: 'downloading',
+          supportsVision: status.supportsVision,
+          message: 'Gemini Nano model is currently downloading in Chrome...'
+        };
+      }
+      return {
+        success: true,
+        status: 'available',
+        supportsVision: status.supportsVision,
+        message: `Connected to Chrome Built-in AI (Gemini Nano${status.supportsVision ? ' + Vision' : ''}) on-device!`
+      };
     }
 
     return { success: false, error: 'Unknown provider specified.' };
@@ -881,7 +917,7 @@ function enforcePlatformLengthLimit(text, limit) {
 async function handleGenerateReply(payload) {
   try {
     const config = await getEffectiveConfig();
-    const provider = config.provider || 'gemini';
+    const provider = config.provider || 'edge_ai';
 
     let {
       platform = payload.platform || 'instagram',
@@ -1006,11 +1042,29 @@ async function handleGenerateReply(payload) {
         activePersona
       });
     } else if (provider === 'edge_ai') {
-      return {
-        success: false,
-        requiresPageContext: true,
-        error: 'Edge AI (Prompt API) must be executed in the page context. Switching to page runner...'
-      };
+      result = await generateWithEdgeAi({
+        platform,
+        config,
+        contextType,
+        replyMode,
+        isCurrentUserPostAuthor,
+        relationshipSummary,
+        incomingText,
+        postCaption,
+        postAuthor,
+        postVisuals,
+        author,
+        isSpecificCommentReply,
+        userDraftHint,
+        stance,
+        tone,
+        variationIndex,
+        replyLanguage,
+        activePersona
+      });
+      if (result && result.requiresPageContext) {
+        return result;
+      }
     } else {
       return { success: false, error: `Unsupported provider: ${provider}` };
     }
@@ -1128,6 +1182,277 @@ async function fetchWithRetry(url, options = {}, maxRetries = 2) {
       }
       throw networkErr;
     }
+  }
+}
+
+/**
+ * Fetches an image URL as a Blob for Chrome Built-in Prompt API (multimodal image input).
+ */
+async function fetchImageAsBlob(imageUrl) {
+  try {
+    if (!imageUrl || typeof imageUrl !== 'string' || !imageUrl.startsWith('http')) {
+      return null;
+    }
+    const response = await fetch(imageUrl);
+    if (!response.ok) {
+      console.warn('[InstaReply AI] Could not download image blob for Prompt API vision:', response.status);
+      return null;
+    }
+    const blob = await response.blob();
+    if (blob.size > 8 * 1024 * 1024) {
+      console.warn('[InstaReply AI] Image exceeded 8MB size limit for Prompt API vision.');
+      return null;
+    }
+    return blob;
+  } catch (err) {
+    console.warn('[InstaReply AI] Error fetching image blob for Prompt API:', err);
+    return null;
+  }
+}
+
+/**
+ * Resolves the Chrome Built-in Prompt API (LanguageModel) in the current global scope.
+ */
+function getChromePromptApi() {
+  if (typeof LanguageModel !== 'undefined' && LanguageModel) {
+    return LanguageModel;
+  }
+  if (typeof self !== 'undefined') {
+    if (self.LanguageModel) return self.LanguageModel;
+    if (self.ai?.languageModel) return self.ai.languageModel;
+  }
+  return null;
+}
+
+/**
+ * Checks text and multimodal (image/video-frame) availability for Chrome Built-in Prompt API.
+ */
+async function checkChromePromptAvailability(api) {
+  const textOpts = {
+    expectedInputs: [{ type: 'text', languages: ['en'] }],
+    expectedOutputs: [{ type: 'text', languages: ['en'] }]
+  };
+  const visionOpts = {
+    expectedInputs: [{ type: 'text', languages: ['en'] }, { type: 'image' }],
+    expectedOutputs: [{ type: 'text', languages: ['en'] }]
+  };
+
+  let textAvailability = 'unavailable';
+  let visionAvailability = 'unavailable';
+
+  if (typeof api.availability === 'function') {
+    textAvailability = (await api.availability(textOpts).catch(() => null)) ||
+      (await api.availability().catch(() => null)) ||
+      'unavailable';
+    visionAvailability = (await api.availability(visionOpts).catch(() => null)) || 'unavailable';
+  } else if (typeof api.capabilities === 'function') {
+    const caps = await api.capabilities().catch(() => null);
+    textAvailability = caps?.available || 'unavailable';
+  }
+
+  const supportsVision = Boolean(
+    visionAvailability &&
+    visionAvailability !== 'no' &&
+    visionAvailability !== 'unavailable'
+  );
+
+  return { textAvailability, visionAvailability, supportsVision };
+}
+
+/**
+ * Builds a JSON Schema for Chrome Prompt API `responseConstraint` structured output.
+ */
+function buildEdgeAiResponseSchema(includeToneDrafts) {
+  const properties = {
+    sentiment: { type: 'string', enum: ['positive', 'question', 'negative', 'neutral'] },
+    sentimentLabel: { type: 'string' },
+    topics: { type: 'array', items: { type: 'string' } },
+    visualAnalysis: { type: 'string' },
+    isSpamOrTroll: { type: 'boolean' },
+    spamReason: { type: 'string' },
+    recommendedAction: { type: 'string', enum: ['none', 'ignore', 'report_block', 'firm_boundary'] },
+    reply: { type: 'string' }
+  };
+  const required = ['sentiment', 'sentimentLabel', 'reply'];
+  if (includeToneDrafts) {
+    properties.toneDrafts = {
+      type: 'object',
+      additionalProperties: { type: 'string' }
+    };
+  }
+  return {
+    type: 'object',
+    properties,
+    required
+  };
+}
+
+/**
+ * Generates contextual reply on-device using Chrome Built-in Prompt API (Gemini Nano),
+ * supporting multimodal image/video-thumbnail vision and structured JSON output.
+ */
+async function generateWithEdgeAi({
+  platform = 'instagram',
+  config,
+  contextType,
+  replyMode,
+  isCurrentUserPostAuthor,
+  relationshipSummary,
+  incomingText,
+  postCaption,
+  postAuthor,
+  postVisuals,
+  author,
+  isSpecificCommentReply,
+  userDraftHint,
+  stance,
+  tone,
+  variationIndex,
+  replyLanguage,
+  activePersona
+}) {
+  const api = getChromePromptApi();
+  if (!api) {
+    return {
+      success: false,
+      requiresPageContext: true,
+      error: 'Edge AI (Prompt API) is not exposed in background service worker; falling back to window context.'
+    };
+  }
+
+  const status = await checkChromePromptAvailability(api);
+  if (status.textAvailability === 'no' || status.textAvailability === 'unavailable') {
+    return {
+      success: false,
+      error: 'Chrome Built-in AI (Gemini Nano) is unavailable on this device. Switch to Google Gemini API or Groq in Quick Start settings.'
+    };
+  }
+
+  // Attempt multimodal image/video-thumbnail vision if enabled and supported
+  let imageBlob = null;
+  const wantVision = config.enableMultimodalVision !== false && status.supportsVision && Boolean(postVisuals?.thumbnailUrl);
+  if (wantVision) {
+    imageBlob = await fetchImageAsBlob(postVisuals.thumbnailUrl);
+  }
+  const useVision = Boolean(imageBlob);
+
+  const prompt = buildStructuredPrompt({
+    platform,
+    contextType,
+    replyMode,
+    isCurrentUserPostAuthor,
+    relationshipSummary,
+    incomingText,
+    postCaption: config.includePostCaption ? postCaption : '',
+    postAuthor,
+    postVisuals,
+    hasMultimodalImage: useVision,
+    author,
+    isSpecificCommentReply,
+    userDraftHint,
+    stance,
+    tone,
+    variationIndex,
+    replyLanguage,
+    enableAnalysis: config.enableAnalysis,
+    includeEmojis: config.includeEmojis,
+    customInstructions: config.customInstructions,
+    myVoiceSamples: config.myVoiceSamples || '',
+    knowledgeBase: config.knowledgeBase || '',
+    activePersona: activePersona || config.activePersona || 'auto',
+    enableSpamFilter: config.enableSpamFilter !== false
+  });
+
+  const expectedInputs = useVision
+    ? [{ type: 'text', languages: ['en'] }, { type: 'image' }]
+    : [{ type: 'text', languages: ['en'] }];
+  const expectedOutputs = [{ type: 'text', languages: ['en'] }];
+
+  const sessionOptions = {
+    expectedInputs,
+    expectedOutputs,
+    initialPrompts: [
+      {
+        role: 'system',
+        content: 'You are an expert social media assistant. Always respond with valid JSON matching the requested schema.'
+      }
+    ]
+  };
+
+  let session = null;
+  let usedVision = useVision;
+
+  try {
+    try {
+      session = await api.create(sessionOptions);
+    } catch (createErr) {
+      console.warn('[InstaReply AI] Prompt API multimodal/full session create failed, retrying text-only...', createErr);
+      usedVision = false;
+      try {
+        session = await api.create({
+          expectedInputs: [{ type: 'text', languages: ['en'] }],
+          expectedOutputs,
+          initialPrompts: sessionOptions.initialPrompts
+        });
+      } catch (_) {
+        session = await api.create({
+          expectedOutputs
+        });
+      }
+    }
+
+    const includeToneDrafts = !userDraftHint && (!variationIndex || variationIndex === 0);
+    const responseConstraint = buildEdgeAiResponseSchema(includeToneDrafts);
+
+    const promptInput = (usedVision && imageBlob)
+      ? [{
+          role: 'user',
+          content: [
+            { type: 'text', value: prompt },
+            { type: 'image', value: imageBlob }
+          ]
+        }]
+      : prompt;
+
+    let rawOutput = '';
+    try {
+      rawOutput = await session.prompt(promptInput, { responseConstraint });
+    } catch (constraintErr) {
+      // Fallback for Chrome builds without responseConstraint support or multimodal rejection
+      console.warn('[InstaReply AI] Prompt API responseConstraint/multimodal prompt failed, retrying plain prompt...', constraintErr);
+      if (usedVision && imageBlob) {
+        try {
+          rawOutput = await session.prompt(promptInput);
+        } catch (_) {
+          usedVision = false;
+          rawOutput = await session.prompt(prompt);
+        }
+      } else {
+        rawOutput = await session.prompt(prompt);
+      }
+    }
+
+    if (!rawOutput) {
+      return { success: false, error: 'Chrome Built-in AI (Gemini Nano) returned an empty response.' };
+    }
+
+    const parsed = parseAIResponse(rawOutput);
+    return {
+      success: true,
+      modelUsed: `Gemini Nano (Built-in AI)${usedVision ? ' 👁️ Vision' : ''}`,
+      ...parsed
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: `Chrome Built-in AI error: ${err?.message || 'Prompt execution failed.'}`
+    };
+  } finally {
+    try {
+      if (session && typeof session.destroy === 'function') {
+        session.destroy();
+      }
+    } catch (_) { }
   }
 }
 
@@ -1708,14 +2033,23 @@ function buildStructuredPrompt({
   enableSpamFilter = true
 }) {
   const isPostDraft = contextType === 'post_draft' || replyMode === 'post_draft' || stance === 'thread';
-  const isCommentReply = !isPostDraft && (replyMode === 'comment_reply' || Boolean(isSpecificCommentReply));
-  const isStoryReply = !isPostDraft && (replyMode === 'story_reply' || contextType === 'story');
-  const isPostComment = !isPostDraft && replyMode === 'post_comment' && !isCommentReply && !isStoryReply && contextType !== 'dm';
+  const isNewMessage = !isPostDraft && (
+    contextType === 'new_message' ||
+    replyMode === 'new_message' ||
+    (contextType === 'dm' && !String(incomingText || '').trim())
+  );
+  const isAuthoringNew = isPostDraft || isNewMessage;
+  const isDmReply = !isAuthoringNew && (contextType === 'dm' || replyMode === 'dm' || replyMode === 'dm_reply');
+  const isCommentReply = !isAuthoringNew && !isDmReply && (replyMode === 'comment_reply' || Boolean(isSpecificCommentReply));
+  const isStoryReply = !isAuthoringNew && (replyMode === 'story_reply' || contextType === 'story');
+  const isPostComment = !isAuthoringNew && !isDmReply && replyMode === 'post_comment' && !isCommentReply && !isStoryReply;
 
   let platformIntro = 'You are an expert Instagram engagement assistant.';
   let platformGoal = isPostDraft
     ? 'Your goal is to craft a captivating, authentic Instagram post caption with a strong hook, visual storytelling, and engaging call-to-action.'
-    : `Your goal is to craft a high-quality, authentic Instagram ${isStoryReply ? 'Story reply (direct message)' : (contextType === 'dm' ? 'Direct Message (DM) reply' : (isCommentReply ? 'reply to a comment' : 'top-level comment on a post'))}.`;
+    : isNewMessage
+      ? 'Your goal is to craft a natural, friendly, original Direct Message (DM) starting a new conversation (NOT a reply to an existing message).'
+      : `Your goal is to craft a high-quality, authentic Instagram ${isStoryReply ? 'Story reply (direct message)' : (isDmReply ? 'Direct Message (DM) reply' : (isCommentReply ? 'reply to a comment' : 'top-level comment on a post'))}.`;
   let platformLengthConstraint = isPostDraft
     ? 'Engaging first hook sentence, structured paragraphs with line breaks, emojis, and a clear call-to-action.'
     : '1 to 3 natural, impactful sentences authentic to Instagram.';
@@ -1790,17 +2124,27 @@ function buildStructuredPrompt({
     platformLengthConstraint = '1 to 4 natural sentences authentic to Reddit culture. Avoid corporate marketing speak or excessive hashtags; use natural Reddit conversational style.';
   } else if (platform === 'email') {
     platformIntro = 'You are an executive communication and email writing assistant.';
-    platformGoal = 'Your goal is to craft a clear, courteous, well-structured email reply or message.';
-    platformLengthConstraint = 'Concise, clear email body with a natural greeting, direct point-by-point response, and polite sign-off (2 to 5 sentences).';
+    platformGoal = isAuthoringNew
+      ? 'Your goal is to compose a clear, courteous, well-structured NEW outgoing email from scratch (or polish the user\'s rough draft) — NOT a reply to an incoming email.'
+      : 'Your goal is to craft a clear, courteous, well-structured email reply.';
+    platformLengthConstraint = isAuthoringNew
+      ? 'Concise, clear new email body with an appropriate opening greeting, well-organized core message, and polite sign-off (2 to 6 sentences).'
+      : 'Concise, clear email body with a natural greeting, direct point-by-point response, and polite sign-off (2 to 5 sentences).';
   } else if (platform === 'community') {
     platformIntro = 'You are a thoughtful builder, maker, and technologist participating in a community discussion (Hacker News, Product Hunt, or Substack).';
-    platformGoal = 'Your goal is to craft an insightful, high-signal, constructive comment that adds technical or practical depth to the discussion.';
+    platformGoal = isPostDraft
+      ? 'Your goal is to draft an original, high-signal community post or launch note.'
+      : 'Your goal is to craft an insightful, high-signal, constructive comment that adds technical or practical depth to the discussion.';
     platformLengthConstraint = '2 to 4 substantive, intellectual, and conversational sentences with zero fluff.';
   } else if (platform === 'generic') {
     platformIntro = 'You are an expert AI writing & communication assistant embedded directly in the user\'s web browser.';
-    platformGoal = userDraftHint
-      ? 'Your goal is to refine, polish, and elevate the user\'s draft message while grounding it naturally in the surrounding web page context.'
-      : 'Your goal is to craft a clear, relevant, and context-aware response or message based on the surrounding web page content.';
+    platformGoal = isAuthoringNew
+      ? (userDraftHint
+          ? 'Your goal is to refine, polish, and elevate the user\'s own new message or post draft (NOT write a reply to someone else).'
+          : 'Your goal is to draft a clear, original new message or post fitting the context of the current web page.')
+      : (userDraftHint
+          ? 'Your goal is to refine, polish, and elevate the user\'s draft message while grounding it naturally in the surrounding web page context.'
+          : 'Your goal is to craft a clear, relevant, and context-aware response or message based on the surrounding web page content.');
     platformLengthConstraint = 'Match the natural length and formality of the web page context (typically 1 to 4 concise, well-crafted sentences). Preserve the user\'s core intent and key facts while making the writing clear, persuasive, and natural.';
   }
 
@@ -1853,7 +2197,7 @@ Adopt this exact personal voice and style while drafting your response!\n`;
 
   let spamShieldInstruction = '';
   let spamShieldSchema = '';
-  if (enableSpamFilter && !isPostDraft) {
+  if (enableSpamFilter && !isAuthoringNew) {
     spamShieldInstruction = `\n8. SPAM & TROLL SHIELD:
    - Carefully analyze the incoming comment/message for spam (crypto/forex schemes, bot promotion, telegram/whatsapp links, impersonation) or aggressive trolling / harassment.
    - If spam or hostile trolling is detected:
@@ -1872,7 +2216,9 @@ Adopt this exact personal voice and style while drafting your response!\n`;
     roleHeader = `- Relationship: ${relationshipSummary}\n`;
   }
   if (isPostDraft) {
-    roleHeader += `- User Perspective: Content Creator / Thought Leader drafting a new post.\n`;
+    roleHeader += `- User Perspective: Author / Content Creator drafting a brand-new original post (NOT replying to anyone).\n`;
+  } else if (isNewMessage) {
+    roleHeader += `- User Perspective: Sender initiating or drafting a brand-new outgoing message${author ? ` to ${author}` : ''} (NOT replying to an incoming message).\n`;
   } else if (isCurrentUserPostAuthor) {
     roleHeader += `- User Perspective: CREATOR of the post (@${postAuthor}). Replying directly to audience/commenters.\n`;
   } else if (isStoryReply) {
@@ -1901,14 +2247,26 @@ Notice: Use this visual description to understand what the photo/video actually 
   if (isPostDraft) {
     const topicSource = userDraftHint || incomingText || postCaption;
     if (topicSource) {
-      incomingSection = `### TOPIC / ROUGH IDEAS TO CRAFT POST ABOUT:
+      incomingSection = `### TOPIC / ROUGH IDEAS TO CRAFT NEW POST ABOUT:
 """
 ${topicSource}
 """
-Expand, polish, and structure these ideas into a complete, publication-ready post!`;
+Expand, polish, and structure these ideas into a complete, publication-ready original post (NOT a reply to someone else)!`;
     } else {
       incomingSection = `### ACTION:
-Draft a captivating, creative, and original post from scratch on a compelling topic matching this tone and style.`;
+Draft a captivating, creative, and original new post from scratch on a compelling topic matching this tone and style (NOT a reply to anyone).`;
+    }
+  } else if (isNewMessage) {
+    const draftSource = userDraftHint || postCaption;
+    if (draftSource) {
+      incomingSection = `### TOPIC / ROUGH NOTES FOR NEW OUTGOING MESSAGE:
+"""
+${draftSource}
+"""
+Compose a clear, natural, ready-to-send NEW message from the user's perspective (NOT a reply to an incoming message).`;
+    } else {
+      incomingSection = `### ACTION:
+Compose a warm, natural conversation-starter or new outgoing message${author ? ` to ${author}` : ''} (NOT a reply to a previous message).`;
     }
   } else if (isCommentReply && incomingText) {
     incomingSection = `### SPECIFIC COMMENT TO REPLY TO (from @${author}):
@@ -1930,10 +2288,20 @@ Writing a top-level engaging comment on the post described above.`;
 
   let engagementRequirement = '';
   if (isPostDraft) {
-    engagementRequirement = `1. POST DRAFTING & HOOK ARCHITECTURE:
+    engagementRequirement = `1. ORIGINAL POST DRAFTING (STRICTLY NOT A REPLY):
+   - Write as the original author publishing a brand-new standalone post.
+   - NEVER phrase the output like a comment or reply (do NOT say "Great post!", "Thanks for sharing!", "I agree with your point", or thank another author).
    - First sentence MUST be a powerful, attention-grabbing hook that stops the scroll.
-   - Deliver clear value, insightful takeaways, storytelling, or entertainment.
-   - Close with an engaging question or call-to-action to spark discussion and comments.`;
+   - Deliver clear value, insightful takeaways, storytelling, or entertainment, and close with an engaging question or call-to-action.`;
+  } else if (isNewMessage) {
+    engagementRequirement = `1. NEW OUTGOING MESSAGE DRAFTING (STRICTLY NOT A REPLY):
+   - You are starting a new conversation or writing an original outgoing message${author ? ` to ${author}` : ''}.
+   - NEVER phrase the output as a reply to an earlier message (do NOT open with "Thanks for reaching out!", "Thanks for your message!", "Great point!", or "I agree" unless the user's draft notes explicitly ask for it).
+   - Express the user's intent directly, clearly, and naturally in first person.`;
+  } else if (isDmReply) {
+    engagementRequirement = `1. DIRECT MESSAGE REPLY:
+   - You are replying directly to @${author || 'the sender'}'s message in a private conversation.
+   - Address what they said naturally, warmly, and conversationally without sounding like a public post comment.`;
   } else if (isCurrentUserPostAuthor) {
     engagementRequirement = `1. CREATOR ENGAGEMENT:
    - You are the creator responding to a fan or follower. Answer their questions warmly, thank them for their appreciation, or share background details about your work/post.
@@ -2008,14 +2376,14 @@ Writing a top-level engaging comment on the post described above.`;
   return `${platformIntro}
 ${platformGoal}
 
-### OBJECTIVE: ${isPostDraft ? 'DRAFT A NEW POST (NOT A REPLY)' : 'ENGAGE / REPLY'}
+### OBJECTIVE: ${isPostDraft ? 'DRAFT A NEW POST (NOT A REPLY)' : (isNewMessage ? 'DRAFT A NEW MESSAGE (NOT A REPLY)' : 'ENGAGE / REPLY')}
 
 ### INTERACTION CONTEXT:
-- Context Type: ${isPostDraft ? 'Original Post Drafting (new post)' : (isStoryReply ? 'Instagram Story Reply (via Direct Message)' : (contextType === 'dm' ? 'Direct Message (private chat)' : 'Public Post Comment'))}
-- Reply Stance / Framework: ${stance.toUpperCase()} (${stance === 'hook' ? 'Viral / Scroll-Stopping Hook' : (stance === 'insights' ? 'Actionable Takeaways' : (stance === 'hot_take' ? 'Bold Contrarian View' : (stance === 'negative' ? 'Critical / Firm / Boundary' : (stance === 'neutral' ? 'Neutral / Balanced / Objective' : 'Positive / Supportive / Warm'))))})
-${roleHeader}${postAuthor ? `- Post Author: @${postAuthor}\n` : ''}${author && author !== postAuthor ? `- Commenter: @${author}\n` : ''}
+- Context Type: ${isPostDraft ? 'Original Post Drafting (new standalone post)' : (isNewMessage ? 'New Outgoing Message Drafting (starting a new message, not a reply)' : (isStoryReply ? 'Instagram Story Reply (via Direct Message)' : (isDmReply ? 'Direct Message (private chat reply)' : 'Public Post Comment')))}
+- ${isAuthoringNew ? 'Style / Framework' : 'Reply Stance / Framework'}: ${stance.toUpperCase()} (${stance === 'hook' ? 'Viral / Scroll-Stopping Hook' : (stance === 'insights' ? 'Actionable Takeaways' : (stance === 'hot_take' ? 'Bold Contrarian View' : (stance === 'negative' ? 'Critical / Firm / Boundary' : (stance === 'neutral' ? 'Neutral / Balanced / Objective' : 'Positive / Supportive / Warm'))))})
+${roleHeader}${!isAuthoringNew && postAuthor ? `- Post Author: @${postAuthor}\n` : ''}${!isAuthoringNew && author && author !== postAuthor ? `- Commenter: @${author}\n` : ''}${isNewMessage && author ? `- Recipient: ${author}\n` : ''}
 ${visualContextBlock}
-${postCaption ? `### ORIGINAL POST CAPTION & TOPIC:
+${postCaption && !isPostDraft ? `### ${isNewMessage ? 'SUBJECT / SURROUNDING CONTEXT' : 'ORIGINAL POST CAPTION & TOPIC'}:
 """
 ${postCaption}
 """
@@ -2023,19 +2391,21 @@ ${postCaption}
 ${incomingSection}
 
 ${userDraftHint ? `### IMPORTANT USER DRAFT HINT:
-The user already typed this initial draft or instruction into the reply box:
+The user already typed this initial draft or instruction into the ${isAuthoringNew ? 'composer' : 'reply box'}:
 """
 ${userDraftHint}
 """
-You MUST prioritize and incorporate the user's draft intent or hint directly into your reply! Treat this draft as direction/inspiration for the response.
+You MUST prioritize and incorporate the user's draft intent directly into your ${isPostDraft ? 'new post' : (isNewMessage ? 'new message' : 'reply')}! ${isAuthoringNew ? 'Expand and polish the user\'s own draft as original authored text — do NOT reply to it.' : 'Treat this draft as direction/inspiration for the response.'}
 ` : ''}
 ${voiceMimicryBlock}${personaBlock}${knowledgeBlock}### CRITICAL CONTEXT & STYLE REQUIREMENTS:
 ${engagementRequirement}
 ${stanceGuidance}
-${visualRequirement ? visualRequirement + '\n' : ''}4. DEEP POST RELEVANCE:
-${postCaption ? `   - Specifically connect your reply to the topics, locations, questions, or themes in the Post Caption above.
+${visualRequirement ? visualRequirement + '\n' : ''}4. ${isAuthoringNew ? 'AUTHENTICITY & CLARITY' : 'DEEP POST RELEVANCE'}:
+${isAuthoringNew
+  ? '   - Write directly from the user\'s own first-person perspective as the author/sender.\n   - Do NOT invent a previous message or pretend you are replying to someone.'
+  : (postCaption ? `   - Specifically connect your reply to the topics, locations, questions, or themes in the Post Caption above.
    - Do NOT generate generic filler like "Nice post!" or "Great shot!".
-   - Ground the reply in the specific details provided.` : '   - Ensure your reply directly engages with the specific subject matter.'}
+   - Ground the reply in the specific details provided.` : '   - Ensure your reply directly engages with the specific subject matter.')}
 5. TONE & VOCABULARY:
    - Style: ${getToneInstruction(tone)}
    - Emojis: ${includeEmojis ? 'Include natural, tasteful social-media style emojis' : 'Do NOT use emojis'}.
@@ -2054,8 +2424,8 @@ You MUST respond with valid JSON matching this exact structure:
   "topics": ["Key Topic 1", "Key Topic 2"],
   "visualAnalysis": "Brief 1-sentence description of what you see in the post image/visuals (subjects, setting, attire, colors, mood). If no visual or image is provided or visible, leave this as an empty string \"\" without apologizing or explaining.",
   "incomingTranslation": "If the incoming comment/post is NOT in English, provide a natural English translation here so the user understands it; if already in English, leave as empty string \"\"",
-  "replyTranslation": "If your drafted reply is NOT in English, provide a natural English translation of your drafted reply here so the user can verify its exact meaning before sending; if the reply is in English, leave as empty string \"\""${spamShieldSchema},
-  "reply": "Your drafted reply text here${platform === 'x' ? ' strictly under 280 characters' : ''} in ${primaryTone} style"${threadSchema}${multiToneSchema}
+  "replyTranslation": "If your drafted text is NOT in English, provide a natural English translation of your drafted text here so the user can verify its exact meaning before sending; if already in English, leave as empty string \"\""${spamShieldSchema},
+  "reply": "${isPostDraft ? 'Your newly drafted standalone post text here' : (isNewMessage ? 'Your newly drafted outgoing message text here' : 'Your drafted reply text here')}${platform === 'x' ? ' strictly under 280 characters' : ''} in ${primaryTone} style"${threadSchema}${multiToneSchema}
 }
 Only output the JSON object. Do not include markdown code block backticks if possible.`;
 }

@@ -304,23 +304,40 @@
       }
       const postCaption = captionParts.join('\n').trim();
 
-      const incomingText = pageCtx.localContext || pageCtx.mainHeading || pageCtx.pageTitle || pageCtx.fieldLabel || '';
-
       const lowerLabel = (pageCtx.fieldLabel || '').toLowerCase();
+      const isPostCompose = /(write a post|new post|create post|start a post|what's on your mind|what's happening|share an update|write an article|description|bio)/.test(lowerLabel);
+      const isMessageCompose = /(new message|compose|send a message|write a message|write an email|message body|start a conversation|draft)/.test(lowerLabel);
       const isDmLike = lowerLabel.includes('message') || lowerLabel.includes('chat') || lowerLabel.includes('dm') || lowerLabel.includes('email');
+      const hasIncomingLocalContext = Boolean(pageCtx.localContext && pageCtx.localContext.trim());
+
+      let resolvedContextType = isDmLike ? 'dm' : 'comment';
+      let incomingText = pageCtx.localContext || pageCtx.mainHeading || pageCtx.pageTitle || pageCtx.fieldLabel || '';
+      let isSpecificReply = Boolean(hasIncomingLocalContext && pageCtx.localAuthor);
+
+      if (isPostCompose) {
+        resolvedContextType = 'post_draft';
+        incomingText = hasIncomingLocalContext ? pageCtx.localContext : '';
+        isSpecificReply = false;
+      } else if (isMessageCompose || (!hasIncomingLocalContext && Boolean(userDraft))) {
+        resolvedContextType = 'new_message';
+        incomingText = '';
+        isSpecificReply = false;
+      }
 
       const winLoc = (typeof window !== 'undefined' && window.location) ? window.location : { hostname: 'web', pathname: '/' };
       const postId = `web_${winLoc.hostname}${winLoc.pathname}`.slice(0, 80);
 
       return {
         platform: 'generic',
-        contextType: isDmLike ? 'dm' : 'comment',
+        contextType: resolvedContextType,
+        replyMode: resolvedContextType === 'post_draft' ? 'post_draft' : (resolvedContextType === 'new_message' ? 'new_message' : undefined),
         postId,
         author: pageCtx.localAuthor || pageCtx.siteName || '',
         postAuthor: pageCtx.localAuthor || pageCtx.siteName || '',
         postCaption,
         incomingText,
         incomingAuthor: pageCtx.localAuthor || '',
+        isSpecificCommentReply: isSpecificReply,
         userDraftHint: userDraft,
         draftNotes: userDraft,
         pageTitle: pageCtx.pageTitle,

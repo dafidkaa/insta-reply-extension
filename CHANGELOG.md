@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.4.4] - 2026-11-30
+
+### Added
+- **Universal Right-Click Refine & Reply**: Added Chrome context menu (`✨ InstaReply AI`) with whole-page semantic reader fallback so users can refine drafts or generate replies on any website.
+- **Persistent Side Panel & Inbox Zero Triage Queue**: Dock InstaReply AI in Chrome's Side Panel and scan/step through visible unanswered comments, reviews, and threads side-by-side.
+- **Knowledge Base, Multi-Persona Profiles & `/slash` Macros**: Auto-switch or select personas (`Creator`, `Founder`, `Maintainer`, `Support`), ground replies with verified FAQs, and expand `/slash` snippet macros.
+- **Bilingual Preview, Thread Composer & New Adapters**: Added translation verification previews, numbered multi-part thread generation, and dedicated adapters for Reddit, Email (Gmail/Outlook), and Community forums (Hacker News, Product Hunt, Substack).
+
+### Fixed & Hardened
+- **New Post & New Message Drafting**: Fixed `openAssistantCard`, `determineReplyRelationship`, `generateQuickReply`, `EmailAdapter`, `GenericPageAdapter`, and `buildStructuredPrompt` so drafting a new post or new outgoing message never falls back to reply phrasing.
+- **Security & Memory Lifecycle**: Escaped dynamic `innerHTML` fields, enforced pre-handshake bridge token checks, moved Gemini test-connection auth to `x-goog-api-key` headers, cleaned up card event listeners via `AbortController`, and isolated reply caches by persona/platform with automatic invalidation on config save.
+- **Manifest V3 Polish**: Converted remaining `.then()` chains to `async`/`await`, added context-menu fallback action badge feedback, and generated five `1280×800` Chrome Web Store screenshots.
+
+---
+
 ## [1.4.3] - 2026-10-17
 
 ### Security

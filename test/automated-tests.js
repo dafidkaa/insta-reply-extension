@@ -3268,6 +3268,129 @@ Hope this helps!
     assert.strictEqual(typeof FacebookAdapter.findComposerElements, 'function');
   });
 
+  runTest('NewPostAndNewMessageDraftingFix', 'Drafting new posts and new messages never falls back to reply prompts or overwrites post_draft contextType', () => {
+    const sw = require(path.join(ROOT_DIR, 'background/service-worker.js'));
+    const EmailAdapter = require(path.join(ROOT_DIR, 'content/adapters/email-adapter.js'));
+    const GenericPageAdapter = require(path.join(ROOT_DIR, 'content/adapters/generic-adapter.js'));
+    const contentJs = fs.readFileSync(path.join(ROOT_DIR, 'content/content.js'), 'utf8');
+
+    // 1. content.js must preserve adapter-detected post_draft / new_message in openAssistantCard & determineReplyRelationship
+    assert.ok(contentJs.includes("if (contextType === 'post_draft')"), 'determineReplyRelationship must handle post_draft');
+    assert.ok(contentJs.includes("replyMode = 'new_message'"), 'determineReplyRelationship must handle new_message');
+    assert.ok(contentJs.includes('const resolvedContextType = context.contextType || contextType'), 'openAssistantCard must preserve adapter contextType instead of overwriting it');
+
+    // 2. EmailAdapter new compose returns new_message with empty incomingText
+    const newEmailCtx = EmailAdapter.extractContext({
+      ownerDocument: {
+        querySelector: (sel) => sel.includes('subject') ? { value: 'Partnership kickoff' } : null,
+        querySelectorAll: () => []
+      },
+      value: 'hey sarah want to meet thursday 2pm'
+    });
+    assert.strictEqual(newEmailCtx.contextType, 'new_message');
+    assert.strictEqual(newEmailCtx.incomingText, '');
+    assert.strictEqual(newEmailCtx.isSpecificCommentReply, false);
+
+    // 3. GenericPageAdapter detects post_draft and new_message compose fields
+    const genericNewPost = GenericPageAdapter.extractContext({
+      ownerDocument: { title: 'My Blog', body: { innerText: '' }, querySelector: () => null },
+      value: 'Launching v2 today!',
+      getAttribute: (a) => a === 'placeholder' ? 'Write a post...' : '',
+      closest: () => null
+    });
+    assert.strictEqual(genericNewPost.contextType, 'post_draft');
+    assert.strictEqual(genericNewPost.isSpecificCommentReply, false);
+
+    const genericNewMsg = GenericPageAdapter.extractContext({
+      ownerDocument: { title: 'Inbox', body: { innerText: '' }, querySelector: () => null },
+      value: 'Hi Alex, quick question about the rollout',
+      getAttribute: (a) => a === 'aria-label' ? 'Compose new message' : '',
+      closest: () => null
+    });
+    assert.strictEqual(genericNewMsg.contextType, 'new_message');
+    assert.strictEqual(genericNewMsg.incomingText, '');
+
+    // 4. Service worker prompt strictly instructs authoring new post / new message (NOT a reply)
+    const newPostPrompt = sw.buildStructuredPrompt({
+      platform: 'linkedin',
+      contextType: 'post_draft',
+      replyMode: 'post_draft',
+      userDraftHint: '3 lessons from shipping local-first AI',
+      stance: 'hook',
+      tone: 'professional'
+    });
+    assert.ok(newPostPrompt.includes('DRAFT A NEW POST (NOT A REPLY)'), 'post_draft prompt must declare new post objective');
+    assert.ok(newPostPrompt.includes('STRICTLY NOT A REPLY'), 'post_draft prompt must prohibit reply framing');
+    assert.ok(!newPostPrompt.includes('into the reply box'), 'post_draft prompt must not refer to the composer as a reply box');
+
+    const emptyDmPrompt = sw.buildStructuredPrompt({
+      platform: 'instagram',
+      contextType: 'dm',
+      incomingText: '',
+      author: 'alex',
+      userDraftHint: 'ask if free for coffee Friday',
+      tone: 'friendly'
+    });
+    assert.ok(emptyDmPrompt.includes('DRAFT A NEW MESSAGE (NOT A REPLY)'), 'Empty DM must switch to new message objective');
+    assert.ok(!emptyDmPrompt.includes('TOP-LEVEL POST COMMENT'), 'Empty DM must never fall through to TOP-LEVEL POST COMMENT');
+
+    const newEmailPrompt = sw.buildStructuredPrompt({
+      platform: 'email',
+      contextType: 'new_message',
+      replyMode: 'new_message',
+      userDraftHint: 'propose thursday 2pm kickoff',
+      tone: 'professional'
+    });
+    assert.ok(newEmailPrompt.includes('DRAFT A NEW MESSAGE (NOT A REPLY)'), 'New email must use new message objective');
+    assert.ok(newEmailPrompt.includes('NEW outgoing email'), 'New email prompt must instruct composing a new outgoing email');
+  });
+
+  runTest('InstagramDmExpandedComposerDeduplication', 'Instagram DM composer handles expanded multi-line/photo pills without duplicate or misplaced overlay buttons', () => {
+    const contentJs = fs.readFileSync(path.join(ROOT_DIR, 'content/content.js'), 'utf8');
+    assert.ok(
+      contentJs.includes('Math.min(420, Math.round((window.innerHeight || 900) * 0.55))'),
+      'findDmPillContainer must support tall expanded DM composers (multi-line + photo attachments)'
+    );
+    assert.ok(
+      contentJs.includes('findDmInputElements().forEach((el) => {'),
+      'pruneDuplicateShortcutButtons must prune duplicates across floating PIP DM composers'
+    );
+    assert.ok(
+      contentJs.includes('const isOnRightSide = bRect.left >= pRect.left + pRect.width * 0.55;'),
+      'insertShortcutIntoDm must ignore left-side icons and photo attachment close (x) buttons when computing right offset'
+    );
+    assert.ok(
+      contentJs.includes("btn.style.setProperty('bottom', '10px', 'important');"),
+      'insertShortcutIntoDm must anchor to bottom action bar when DM composer expands vertically'
+    );
+  });
+
+  runTest('GeminiNanoDefaultAndMultimodalSupport', 'Gemini Nano (edge_ai) is default provider with multimodal image/video-frame vision, responseConstraint, and download/fallback UI', () => {
+    const swCode = fs.readFileSync(path.join(ROOT_DIR, 'background/service-worker.js'), 'utf8');
+    const bridgeCode = fs.readFileSync(path.join(ROOT_DIR, 'content/page-bridge.js'), 'utf8');
+    const popupHtml = fs.readFileSync(path.join(ROOT_DIR, 'popup/popup.html'), 'utf8');
+    const popupJs = fs.readFileSync(path.join(ROOT_DIR, 'popup/popup.js'), 'utf8');
+
+    // 1. Default provider is edge_ai across background and popup
+    assert.ok(swCode.includes("provider: 'edge_ai'"), 'service-worker DEFAULT_CONFIG must default provider to edge_ai');
+    assert.ok(popupHtml.includes('<option value="edge_ai" selected>'), 'popup.html must select edge_ai by default');
+    assert.ok(popupJs.includes("cfg.provider || 'edge_ai'"), 'popup.js must default provider to edge_ai');
+
+    // 2. Multimodal image/video-frame vision & responseConstraint in service worker & page bridge
+    assert.ok(swCode.includes("{ type: 'image' }"), 'service-worker must declare image expectedInputs for Prompt API');
+    assert.ok(swCode.includes('responseConstraint'), 'service-worker must use responseConstraint JSON Schema for Prompt API');
+    assert.ok(swCode.includes('async function generateWithEdgeAi'), 'service-worker must support direct Edge AI generation');
+    assert.ok(bridgeCode.includes("{ type: 'image' }"), 'page-bridge.js must declare image expectedInputs for Prompt API');
+    assert.ok(bridgeCode.includes("document.querySelectorAll('video')"), 'page-bridge.js must support HTMLVideoElement current-frame capture');
+    assert.ok(bridgeCode.includes('responseConstraint'), 'page-bridge.js must use responseConstraint JSON Schema');
+
+    // 3. Download progress, fallback switchers, and Side Panel live reply fallback in popup
+    assert.ok(popupHtml.includes('id="edgeAiDownloadBtn"'), 'popup.html must provide Gemini Nano download button');
+    assert.ok(popupHtml.includes('id="edgeAiFallbackArea"'), 'popup.html must provide fallback provider area');
+    assert.ok(popupJs.includes('downloadprogress'), 'popup.js must track Gemini Nano downloadprogress');
+    assert.ok(popupJs.includes('runLiveEdgeAiInWindow'), 'popup.js must run Edge AI in window context when service worker lacks LanguageModel');
+  });
+
   console.log('=================================================');
 
   if (failedTests > 0) {
