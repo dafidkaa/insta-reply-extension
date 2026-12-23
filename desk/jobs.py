@@ -11,7 +11,9 @@ from threading import Lock
 from xml.etree.ElementTree import ParseError
 
 import core
+import discovery
 import feeds
+import ranking
 
 logger = logging.getLogger(__name__)
 SOURCE_ERRORS = (
@@ -48,7 +50,13 @@ def headlines():
 def ingest(db, b, stories):
     count = 0
     for s in stories:
-        if not s or not core.matches(s.get("title", ""), b["keywords"]):
+        if (
+            not s
+            or not core.matches(
+                s.get("title", ""), b["keywords"] + "," + b["competitors"]
+            )
+            or ranking.excluded(s.get("title", ""), b["exclusions"])
+        ):
             continue
         try:
             core.add(
@@ -63,6 +71,7 @@ def ingest(db, b, stories):
                     "reach": s.get("score", 0),
                 },
                 s["time"],
+                source=s.get("source", "Public feed"),
             )
             count += 1
         except ValueError as e:
@@ -87,7 +96,9 @@ def discover(key=None):
             )
             if not ids:
                 return 0
-            if key and not core.tokens(core.read(db, key)["keywords"]):
+            if key and not core.tokens(
+                core.read(db, key)["keywords"] + "," + core.read(db, key)["competitors"]
+            ):
                 raise ValueError("Add brand keywords before discovery")
             profiles = [core.read(db, k) for k in ids]
         count = 0
@@ -99,6 +110,7 @@ def discover(key=None):
             logger.warning("Ask HN: %s", type(e).__name__)
             stories = []
         for b in profiles:
+            prior = len(errors)
             additional = []
             for source in feeds.sources(b["feeds"]):
                 try:
@@ -109,7 +121,19 @@ def discover(key=None):
             with core.database() as db:
                 db.execute("BEGIN IMMEDIATE")
                 if core.read(db, b["id"]) == b:
-                    count += ingest(db, b, stories + additional)
+                    discovery.setup(db)
+                    run = discovery.start(db, b["id"], "Public feeds")
+                    n = ingest(db, b, stories + additional)
+                    failed = (["Ask HN"] if "Ask HN" in errors else []) + errors[prior:]
+                    discovery.finish(
+                        db,
+                        run,
+                        n,
+                        "Failed: " + ", ".join(sorted(set(failed)))
+                        if failed
+                        else "Scanned",
+                    )
+                    count += n
         if errors:
             raise RuntimeError(
                 f"Imported {count}. Failed sources: " + ", ".join(sorted(set(errors)))
@@ -140,7 +164,7 @@ def backup():
 def worker():
     while True:
         errors = []
-        for fn in (backup, discover):
+        for fn in (backup, discovery.scan_files, discover, discovery.prepare):
             try:
                 fn()
             except Exception as exc:  # noqa: BLE001 - keep the hourly thread alive

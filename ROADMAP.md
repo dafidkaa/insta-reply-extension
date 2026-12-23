@@ -8,13 +8,20 @@
 - [x] Add on-demand and hourly Ask HN discovery, optional experimental YouTube and Substack title feeds, rolling daily highlights, backups, logs, REST and local MCP.
 - [x] Benchmark two installed models on synthetic inputs. Provide CPU default and opt-in GPU offload, plus optional read-only Postiz account lookup.
 
+## Browser and discovery milestone
+
+- [x] [One-brand extension grants](docs/BRIDGE.md), selection preview, scoped captured-item generation and manual copy. Test revocation in isolated Chromium.
+- [x] [Explainable multilingual intent ranking](docs/RANKING.md), daily review filters, topic movement and context-aware examples from approved edits.
+- [x] [Scrapier adapters](docs/DISCOVERY.md) for X, Reddit, LinkedIn and YouTube. Provide offline import, folder monitoring, one-page spending controls and opt-in local draft preparation. Add public YouTube comment adapter.
+- [x] [Standalone Postiz draft exports](docs/POSTIZ.md), [UTM CSV imports](docs/OUTCOMES.md), account breakdowns and stale item protection.
+- [x] [Windows private HTTPS preflight](docs/MOBILE.md) and optional [GPU availability check](docs/AI.md).
+
 ## Next milestones
 
-1. **Brand-aware browser handoff.** Pair the extension using short-lived credentials. Require explicit selection of account, brand and text, display destination preview and prevent cross-brand cache reuse. Keep the legacy extension separate until browser isolation tests cover the whole path. Replace generic all-site injection with per-site opt-in.
-2. **Discovery coverage.** Validate feed behavior on permitted channels. Add pagination, checkpoints, retention, visibility history, language-specific scoring and trend baselines. Test Bluesky public access. Prioritize X, Instagram, Facebook Pages, Threads, Reddit, YouTube Studio and LinkedIn after platform permission and credential review. TikTok, Pinterest, Product Hunt and remaining unsupported sources stay manual. See [source matrix](docs/RESEARCH.md).
-3. **Account integration.** With explicit authorization, verify the local Postiz API and add an idempotent draft export with a mapped destination. Keep reporting publication separate from scheduling. No paid X queries without authorization, a confirmed permitted use and a spending limit.
-4. **Operations and AI.** Benchmark GPU throughput when sufficient VRAM is free. Evaluate other local providers and measure quality on a curated multilingual set. Keep paid fallback off. Add retained daily reports, export and deletion with recovery tests, measured analytics imports and per-account ROI.
-5. **Remote use.** Verify private TLS on an actual phone. Add a scoped authenticated remote MCP transport only after reviewing hosting and data exposure. Current MCP is local stdio.
+1. **Validate sources with permission.** Use an authorized public video and a small sample per approved provider. Compare published times, duplicates, quota, cost and retention rules. Verify the local Postiz version with an explicitly authorized test channel. No current live-account tests. GetXAPI remains unevaluated in production.
+2. **Discovery coverage.** Explore official X, Meta, Reddit and LinkedIn access, Bluesky public access, deletion support, historic visibility and retention policies. Remaining platforms use manual entry or browser capture where permitted. See [source matrix](docs/RESEARCH.md).
+3. **Scale and review.** Add pagination, versioned schema migrations, per-brand export and deletion with restore tests, and source-specific quality evaluation. Replace generic legacy all-site injection with per-site opt-in.
+4. **Operations and remote use.** Benchmark GPU throughput with adequate headroom. Test trusted HTTPS on a phone. Keep LAN off until configured. Hosted ChatGPT needs a separate scoped authenticated MCP deployment. Current MCP is local stdio.
 
 ## Continuation
 

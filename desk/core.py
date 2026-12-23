@@ -71,6 +71,7 @@ def setup():
         CREATE TABLE IF NOT EXISTS items(
             brand TEXT REFERENCES brands(id), id TEXT, data TEXT NOT NULL,
             PRIMARY KEY(brand,id));
+        CREATE INDEX IF NOT EXISTS brand_url ON items(brand,json_extract(data,'$.url'));
         CREATE TABLE IF NOT EXISTS history(
             brand TEXT REFERENCES brands(id), item TEXT, at INTEGER, action TEXT, example TEXT);
         CREATE INDEX IF NOT EXISTS events ON history(brand,at);
@@ -158,6 +159,7 @@ def event(db, i, action, example=""):
 
 
 def store(db, b, i):
+    i["revision"] = i.get("revision", 0) + 1
     db.execute(
         "INSERT INTO items VALUES(?,?,?) ON CONFLICT(brand,id) DO UPDATE SET data=excluded.data",
         (b["id"], i["id"], json.dumps(i)),
@@ -172,7 +174,7 @@ def number(d, k):
     return n
 
 
-def add(db, b, d, created=None):
+def add(db, b, d, created=None, *, source="Manual", unknown_time=False):
     i = {
         k: clean(d, k, k in ("platform", "text"))
         for k in ("platform", "author", "text", "url", "account")
@@ -195,6 +197,8 @@ def add(db, b, d, created=None):
         id=uuid.uuid4().hex,
         brand=b["id"],
         created=created or int(time.time()),
+        source=source,
+        unknown_time=unknown_time,
         reach=number(d, "reach"),
         stage="New",
         lead="Unqualified",
@@ -210,6 +214,7 @@ def add(db, b, d, created=None):
 
 def edit(db, b, key, d):
     i = read(db, b["id"], key)
+    check_revision(i, d.get("revision"))
     before = i.copy()
     for k in ("draft", "stage", "lead", "date", "notes", "account"):
         if k in d:
@@ -255,11 +260,17 @@ def edit(db, b, key, d):
     return store(db, b, i)
 
 
-def generate_reply(brand, key, mode, expected=None):
+def check_revision(i, revision):
+    if revision is not None and revision != i.get("revision", 0):
+        raise ValueError("This conversation changed. Copy unsaved edits, then refresh.")
+
+
+def generate_reply(brand, key, mode, expected=None, revision=None):
     import ai
 
     with database() as db:
         b, i = read(db, brand), read(db, brand, key)
+        check_revision(i, revision)
         if expected is not None and i != expected:
             raise ValueError("Conversation changed")
         if (

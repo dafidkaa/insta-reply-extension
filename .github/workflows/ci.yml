@@ -23,5 +23,5 @@ jobs:
         run: node test/automated-tests.js
       - name: Check local dashboard
         run: |
-          node --check desk/web/app.js
+          for source in desk/web/*.js popup/desk.js background/service-worker.js; do node --check "$source"; done
           python3 -m unittest discover -s desk

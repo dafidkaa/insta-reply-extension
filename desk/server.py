@@ -19,6 +19,7 @@ from pathlib import Path
 import ai
 import bridge
 import core
+import discovery
 import jobs
 import outcomes
 import postiz
@@ -48,6 +49,9 @@ def integrations():
 
 def api(method, path, d):
     get = method == "GET"
+    sources = re.fullmatch(r"/api/brands/([a-f0-9]{32})/discovery", path)
+    if sources:
+        return discovery.route(method, sources[1], d)
     if path.endswith("/outcomes"):
         return outcomes.route(method, path, d)
     if path.startswith("/api/postiz/"):
@@ -79,7 +83,9 @@ def api(method, path, d):
         raise ValueError("Unknown route")
     brand, action, item, generate = m.groups()
     if not get and generate and action == "items":
-        return core.generate_reply(brand, item, core.clean(d, "mode") or "Helpful")
+        return core.generate_reply(
+            brand, item, core.clean(d, "mode") or "Helpful", revision=d.get("revision")
+        )
     if not get and action == "discover" and not item:
         return {"added": jobs.discover(brand)}
     with core.database() as db:
@@ -143,6 +149,7 @@ class Handler(BaseHTTPRequestHandler):
             "/": "text/html",
             "/app.js": "text/javascript",
             "/review.js": "text/javascript",
+            "/discovery.js": "text/javascript",
             "/outcomes.js": "text/javascript",
             "/postiz.js": "text/javascript",
             "/style.css": "text/css",

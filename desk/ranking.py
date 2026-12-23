@@ -181,7 +181,7 @@ class Ranker:
         parts = {
             "relevance": 30 if keyword or rival else min(20, 10 * expertise),
             "intent": intent if relevant else min(8, intent),
-            "freshness": round(15 / (1 + age / 24)),
+            "freshness": 0 if item.get("unknown_time") else round(15 / (1 + age / 24)),
             "visibility": min(10, int(math.log2(item["reach"] + 1))),
             "audience": 10 if audience or creator else 0,
             "value": 10
@@ -201,7 +201,9 @@ class Ranker:
             reasons.append("Target creator" if creator else "Audience overlap")
         if expertise:
             reasons.append("Relevant product or FAQ terms")
-        if age > 48:
+        if item.get("unknown_time"):
+            reasons.append("Publish time unavailable")
+        elif age > 48:
             reasons.append("Older than 48 hours")
         if blocked:
             reasons = ["Matched a brand exclusion"]
@@ -215,6 +217,7 @@ class Ranker:
             "reasons": reasons,
             "high_intent": relevant
             and not blocked
+            and not item.get("unknown_time")
             and not negated
             and intent >= 18
             and age <= 48
@@ -227,7 +230,12 @@ def trends(items, now):
     buckets = defaultdict(lambda: (set(), set()))
     for i in items:
         age = now - i["created"]
-        if i["blocked"] or i["topic"] == "General" or not 0 <= age < DAY * 2:
+        if (
+            i.get("unknown_time")
+            or i["blocked"]
+            or i["topic"] == "General"
+            or not 0 <= age < DAY * 2
+        ):
             continue
         buckets[i["topic"]][int(age // DAY)].add(normalize(i["text"]))
     rising = [
@@ -238,7 +246,12 @@ def trends(items, now):
     rising.sort(key=lambda t: (-t["current"], t["topic"]))
     topics = {t["topic"] for t in rising}
     for i in items:
-        if not i["blocked"] and i["topic"] in topics and 0 <= now - i["created"] < DAY:
+        if (
+            not i.get("unknown_time")
+            and not i["blocked"]
+            and i["topic"] in topics
+            and 0 <= now - i["created"] < DAY
+        ):
             i["tags"].append("Trending")
             i["reasons"].append("Topic rising in this brand’s inbox")
     return rising

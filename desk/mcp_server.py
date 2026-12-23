@@ -100,7 +100,17 @@ def search_opportunities(
     if not 1 <= limit <= 50:
         raise ValueError("Use a limit of 1 to 50")
     rows = _call(f"/{_id(brand_id)}/items")
-    fields = ["id", "platform", "topic", "score", "factors", "tags", "stage"]
+    fields = [
+        "id",
+        "platform",
+        "topic",
+        "score",
+        "factors",
+        "tags",
+        "stage",
+        "high_intent",
+        "reasons",
+    ]
     matches = []
     for row in rows:
         if row["blocked"] or row["stage"] == "Archived":

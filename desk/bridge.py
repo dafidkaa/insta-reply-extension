@@ -115,6 +115,7 @@ def capture(brand_id, d):
                 "account": account,
                 "url": url,
             },
+            source="Browser selection",
         )
         core.event(db, item, "Browser capture")
         return item

@@ -1,5 +1,7 @@
 """Opt-in public headline feeds. No arbitrary URLs, redirects or credentials."""
 
+import json
+import os
 import re
 from datetime import datetime
 from email.utils import parsedate_to_datetime
@@ -22,10 +24,16 @@ def sources(raw):
                     "/feeds/videos.xml?channel_id=" + line[8:],
                 )
             )
+        elif re.fullmatch(r"youtube-comments:[A-Za-z0-9_-]{11}", line):
+            result.append(
+                ("YouTube comments", "youtube.googleapis.com", line.split(":")[1])
+            )
         elif re.fullmatch(r"substack:[a-z0-9][a-z0-9-]{0,61}", line):
             result.append(("Substack", line[9:] + ".substack.com", "/feed"))
         else:
-            raise ValueError("Use youtube:CHANNEL_ID or substack:publication per line")
+            raise ValueError(
+                "Use youtube:CHANNEL_ID, youtube-comments:VIDEO_ID or substack:publication per line"
+            )
     if len(result) > 20:
         raise ValueError("Use at most 20 feeds per hourly scan")
     return result
@@ -67,8 +75,58 @@ def parse(platform, host, raw):
             continue
 
 
+def comments(video):
+    key = os.environ.get("REPLY_YOUTUBE_KEY")
+    if (
+        not key
+        or video not in os.getenv("REPLY_YOUTUBE_VIDEOS", "").split(",")
+        or not re.fullmatch("[a-zA-Z0-9_-]{11}", video)
+    ):
+        raise ValueError("This video is not enabled for public comment checks")
+    conn = HTTPSConnection("youtube.googleapis.com", timeout=15)
+    try:
+        conn.request(
+            "GET",
+            "/youtube/v3/commentThreads?part=snippet&textFormat=plainText&maxResults=50&order=time&videoId="
+            + video
+            + "&fields=items(snippet(topLevelComment(id,snippet(textDisplay,publishedAt,likeCount))))",
+            headers={"X-Goog-Api-Key": key},
+        )
+        response = conn.getresponse()
+        if response.status != 200:
+            raise RuntimeError(f"YouTube returned HTTP {response.status}")
+        page = json.loads(response.read(2_000_000))
+    finally:
+        conn.close()
+    results = []
+    for entry in page.get("items", []):
+        try:
+            comment = entry["snippet"]["topLevelComment"]
+            body = comment["snippet"]
+            cid = comment["id"]
+            if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,160}", cid):
+                continue
+            results.append(
+                {
+                    "platform": "YouTube",
+                    "source": "YouTube Data API",
+                    "title": body["textDisplay"],
+                    "time": int(
+                        datetime.fromisoformat(body["publishedAt"]).timestamp()
+                    ),
+                    "url": f"https://www.youtube.com/watch?v={video}&lc={cid}",
+                    "score": body.get("likeCount", 0),
+                }
+            )
+        except (KeyError, ValueError, TypeError, OverflowError, OSError):
+            continue
+    return results
+
+
 def read(source):
     platform, host, path = source
+    if platform == "YouTube comments":
+        return comments(path)
     conn = HTTPSConnection(host, timeout=10)
     try:
         conn.request("GET", path, headers={"User-Agent": "ReplyDesk/1.0 RSS reader"})

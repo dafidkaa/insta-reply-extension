@@ -66,6 +66,9 @@ class DraftTest(unittest.TestCase):
             {},
             answer(["a", "https://example.com"]),
             answer(["a", "<script>"]),
+            answer(["a", "Which specific client accounts do you need to include?"]),
+            answer(["a", "Please send your password."]),
+            answer(["a", "test@example.org"]),
             answer(["a", "b"]) | {"done_reason": "length"},
         ]:
             with self.assertRaises(ValueError):

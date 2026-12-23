@@ -149,7 +149,7 @@ function render() {
 
   const intro = [
     dailyReview(state),
-    `<section class="panel"><div class="spread"><h2>Public discovery</h2>${btn("scan", "Check now", "primary")}</div><p>Ask HN · Human writing only · 25 stories · ${b.recurring ? "Hourly" : "On demand"}</p><p>Experimental YouTube and Substack feeds · ${esc(b.feeds || "None configured")}</p><p>Keywords — ${esc(b.keywords || "Add keywords in Brand profile")}</p><details><summary>Other sources · Manual import</summary><p>Paste permitted conversations using ＋ Conversation. Browser adapters are separate. No social accounts are connected here.</p></details></section>`,
+    Discovery.shellView(),
 
     "<p>Qualify leads in a conversation and record follow-ups here.</p>",
 
@@ -160,8 +160,9 @@ function render() {
 
   a.innerHTML =
     intro +
-    `<div class="tools"><input type="search" id="search" placeholder="Search conversations…" aria-label="Search"><select id="filter" aria-label="Filter">${(page === 2 ? ["All leads", "Lead", "Contacted", "Won", "Lost"] : ["All stages", ...(page === 0 ? ["High intent"] : []), "New", "Draft", "Approved", "Published", "Archived"]).map((v) => option(v)).join("")}</select></div><section id="list"></section>`;
+    `<div class="tools"><input type="search" id="search" placeholder="Search conversations…" aria-label="Search"><select id="filter" aria-label="Filter">${(page === 2 ? ["All leads", "Active", "Lead", "Contacted", "Won", "Lost"] : page === 3 ? ["All drafts", "Needs review", "Draft", "Approved"] : page === 1 ? ["All matches", "High intent"] : ["All stages", ...(page === 4 ? ["Due"] : ["High intent"]), "New", "Draft", "Approved", "Published", "Archived"]).map((v) => option(v)).join("")}</select></div><section id="list"></section>`;
 
+  if (page === 1) Discovery.mount(b);
   $("#search").oninput = list;
   $("#filter").onchange = list;
   list();
@@ -178,6 +179,9 @@ function list() {
         .toLowerCase()
         .includes(q) &&
       (f.startsWith("All ") ||
+        (f === "Active" && ["Lead", "Contacted"].includes(i.lead)) ||
+        (f === "Due" && dueForReview(i)) ||
+        (f === "Needs review" && i.stage === "Draft" && !i.blocked) ||
         (f === "High intent" && i.high_intent && i.stage === "New") ||
         f === i[page === 2 ? "lead" : "stage"]),
   );
@@ -250,7 +254,7 @@ const sections = [
     "accounts",
     "Account mappings · one per line, e.g. X @sample or LinkedIn @sample",
     "feeds",
-    "Permitted feeds · youtube:CHANNEL_ID or substack:publication per line",
+    "Permitted feeds · one per line: youtube:CHANNEL_ID, substack:publication, youtube-comments:VIDEO_ID",
   ],
 ];
 
@@ -318,6 +322,7 @@ function detail(i) {
     esc(i.platform) + " · " + i.score + "/100",
     `<p class="quote">${esc(i.text)}</p>${i.url ? `<a href="${esc(i.url)}" target="_blank" rel="noreferrer">View source ↗</a>` : ""}
 
+ <p><small>${esc(i.source || "Local inbox")} / ${i.unknown_time ? "Imported" : "Recorded"} ${new Date(i.created * 1000).toLocaleString()}</small></p>
  <p>${esc(i.reasons.join(" / "))}</p><details><summary>Score breakdown</summary><p>${Object.entries(
    i.factors,
  )
@@ -430,6 +435,18 @@ async function action(a) {
     return render();
   }
 
+  if (["toReview", "due", "leads"].includes(a)) {
+    const [dest, filter] = {
+      toReview: [3, "Needs review"],
+      due: [4, "Due"],
+      leads: [2, "Active"],
+    }[a];
+    page = dest;
+    render();
+    $("#filter").value = filter;
+    list();
+    return;
+  }
   if (a === "intent") {
     $("#filter").value = "High intent";
     $("#search").value = "";
@@ -468,7 +485,8 @@ async function action(a) {
   }
 
   if (a === "postiz") {
-    $("#accounts").textContent = (await request("postiz"))
+    const accountsOutput = $("#accounts");
+    accountsOutput.textContent = (await request("postiz"))
       .map((x) => x.platform + " · " + x.name)
       .join(", ");
     return;
@@ -477,7 +495,17 @@ async function action(a) {
   const id = state.brand.id;
 
   if (a === "scan") {
-    const res = await request(base() + "/discover", {});
+    const trigger = $('[data-act="scan"]');
+    trigger.textContent = "Checking…";
+    let res;
+    try {
+      res = await request(base() + "/discover", {});
+    } catch (e) {
+      if (state.brand.id === id) await load(id);
+      throw e;
+    } finally {
+      trigger.textContent = "Check feeds";
+    }
 
     if (state.brand.id === id) {
       await load(id);
@@ -505,7 +533,7 @@ async function action(a) {
     try {
       const result = await request(
         base() + "/items/" + current.id + "/generate",
-        { mode: form.mode.value },
+        { mode: form.mode.value, revision: current.revision ?? 0 },
       );
 
       if (state.brand.id === id) {
@@ -575,6 +603,7 @@ document.onsubmit = async (e) => {
     if (kind === "add") d.reach = Number(d.reach);
 
     if (kind === "edit") {
+      d.revision = current.revision ?? 0;
       metrics.forEach((k) => (d[k] = Number(d[k])));
 
       if (d.draft && d.stage === "New") d.stage = "Draft";

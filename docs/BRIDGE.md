@@ -1,6 +1,6 @@
 # Capture an opportunity in Chrome
 
-1. Run ReplyDesk on the same PC on the default port. In Chrome, open chrome://extensions, enable developer mode and load the repository root unpacked. Reload if already installed. An isolated browser profile is recommended. The upstream store build does not have this feature.
+1. Run ReplyDesk on the same PC on the default port. In Chrome, open chrome://extensions, enable developer mode and choose Load unpacked and select a runtime folder containing manifest.json or the checkout root. Reload if already installed. An isolated browser profile is recommended. The upstream store build does not have this feature.
 2. In Brand profile save an account label such as `X @sample`, `YouTube @sample`, `LinkedIn @sample` or `Reddit @sample`, one per line. Labels identify intended destinations. They cannot check the logged-in account.
 3. In Services, click **Create pairing code**. In the extension popup open **ReplyDesk** and paste the single-use code within two minutes. Repeat per brand. Never give the extension the workspace key.
 4. Select permitted public text on a supported site. Right-click, open InstaReply AI and choose **Review selection in ReplyDesk**. The first 16,000 characters open in a private extension window. Check the selection and optional public source permalink. Choose the exact brand, platform and account, then **Save to inbox**. If Chrome blocks a site's menu, use the same extension window to paste manually.
@@ -15,3 +15,11 @@ The extension only receives paired brand names, IDs, account labels, scores, exc
 ## Regression test
 
 Use CHROME_BIN with a Chromium build supporting unpacked extensions, then run `uv run --with playwright python desk/extension_check.py`. A temporary copy changes the test port and exposes the native context menu listener to a synthetic event. All other steps use the extension and dashboard in an isolated profile, with a stub model and temporary database.
+
+To build a clean browser-only directory on Windows from a committed revision, run the following at the repository root using a fresh destination. Reload in Chrome after updating the files.
+
+```powershell
+New-Item -ItemType Directory -Force dist
+git archive --format=zip --output=dist/ReplyDesk-extension.zip HEAD manifest.json background popup content icons _locales LICENSE
+Expand-Archive -LiteralPath dist/ReplyDesk-extension.zip -DestinationPath dist/ReplyDesk-extension
+```

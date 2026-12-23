@@ -506,6 +506,7 @@ summary {
   }
 }
 .daily {
+  margin-bottom: 16px;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
@@ -551,5 +552,72 @@ summary {
   .panel .spread > *,
   .panel .row > * {
     max-width: 100%;
+  }
+}
+hr {
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: 22px 0;
+}
+.source-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.source-grid > div {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+}
+.source-grid button {
+  margin: 6px 6px 0 0;
+}
+#discovery h3 {
+  font-size: 16px;
+}
+#discovery .spread small {
+  color: var(--accent);
+  font-weight: 700;
+}
+#source-settings[inert] {
+  opacity: 0.6;
+}
+#source-settings button,
+#source-preview button {
+  white-space: normal;
+}
+#source-preview {
+  margin-top: 16px;
+}
+.runlog {
+  padding: 0;
+}
+.runlog li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.runlog small {
+  display: block;
+}
+.runlog li > div:last-child {
+  text-align: right;
+}
+@media (max-width: 680px) {
+  .source-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .source-grid > div {
+    padding: 12px;
+  }
+  .runlog {
+    font-size: 13px;
   }
 }

@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased on codex/multibrand
 
+- Added expiring browser grants, selected-text review, personalized ranking, daily actions, rising topics and GPU-aware drafting.
+- Added authorized Scrapier export imports, opt-in local folder checks, bounded manual REST searches, public YouTube comment support and opt-in hourly local drafts.
+- Added confirmed Postiz draft handoff, CSV attribution by tracked link, account reporting, stale edit protection and private HTTPS preflight.
+
+
 - Added ReplyDesk with independent brand profiles, scored inbox, local Ollama drafts, human approval, pipeline, calendar, analytics, REST and optional MCP.
 - Added Ask HN research, experimental channel and newsletter feeds, SQLite backups and Windows startup options.
 - Restricted extension model rules, credential access, packaging and script injection. Fixed Windows and Chromium fixture checks. See docs/EXTENSION.md for remaining limitations.

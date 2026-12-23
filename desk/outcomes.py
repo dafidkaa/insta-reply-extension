@@ -107,6 +107,7 @@ def commit(db, brand, changes):
     now = int(time.time())
     for change in changes:
         item = core.read(db, brand, change["id"])
+        item["revision"] = item.get("revision", 0) + 1
         imported = item.setdefault("imported", {})
         when = item.setdefault("imported_at", {})
         for k, field in change["fields"].items():

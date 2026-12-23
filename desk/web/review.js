@@ -48,35 +48,36 @@ function voiceSummary(s) {
     : "Approve replies to give this brand examples of your writing.";
   return `<section class="panel"><h3>Learned voice</h3><p>${note}</p><small>Up to three relevant examples guide each draft. Your edits and handwritten replies take priority.</small></section>`;
 }
+function dueForReview(i) {
+  return (
+    i.date &&
+    i.date <= new Date().toLocaleDateString("sv-SE") &&
+    !["Archived", "Published"].includes(i.stage) &&
+    !i.blocked
+  );
+}
 function dailyReview({ daily, items }) {
-  const today = new Date().toLocaleDateString("sv-SE");
-  const due = items.filter(
-    (i) =>
-      i.date &&
-      i.date <= today &&
-      !["Archived", "Published"].includes(i.stage) &&
-      !i.blocked,
-  ).length;
+  const due = items.filter(dueForReview).length;
   const counts = [
     ["High intent", daily.high_intent, "intent"],
     [
       "Drafts to review",
       items.filter((i) => i.stage === "Draft" && !i.blocked).length,
-      "page3",
+      "toReview",
     ],
     [
       "Active leads",
       items.filter((i) => ["Lead", "Contacted"].includes(i.lead)).length,
-      "page2",
+      "leads",
     ],
-    ["Due today or earlier", due, "page4"],
+    ["Due today or earlier", due, "due"],
   ];
   return `<section class="strip"><div><small>LAST 24 HOURS</small><h2>${daily.count} new opportunit${daily.count === 1 ? "y" : "ies"}</h2><p>${esc(
     Object.entries(daily.topics)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 4)
       .map(([k, n]) => k + " · " + n)
-      .join("   ") || "Add a conversation or check Discovery for matches.",
+      .join("   /   ") || "Add a conversation or check Discovery for matches.",
   )}</p></div>${daily.top.length ? btn("item" + daily.top[0], "Review top match →") : btn("page1", "Explore discovery →")}</section>
   <div class="daily">${counts.map(([label, count, action]) => btn(action, `<b>${count}</b><span>${label}</span>`)).join("")}</div>
   ${

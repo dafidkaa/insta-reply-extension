@@ -36,3 +36,7 @@ Ollama reported 6.1 GB and 6.4 GB respectively on CPU. GPU memory use stayed at 
 Keep only shareable facts in knowledge, one complete FAQ per line. The adapter ranks lines by token overlap and includes up to 1400 characters. It uses up to three relevant approved examples for style. See [ranking and personalization](RANKING.md) for what qualifies and how to remove a sample. No training or shared application prompt cache occurs. Social text is isolated in a user message. The model has no tools. The parser rejects malformed, duplicate, empty, HTML-like and common URL-bearing responses. Prompt injection, unsupported claims and indirect disclosures are still possible. Check every draft, including product details, implied features, names and links, before using it. Treat local inference logs as private.
 
 Run `python -m unittest discover -s desk` from the repository root for offline tests. The placement tests use simulated telemetry.
+
+## Follow-up check with the automated draft worker
+
+A synthetic content calendar question and a single FAQ were run through the worker in a temporary workspace. The automatic resource check selected CPU. Qwen 3.5 9B produced two alternatives in 18.1 seconds. One unnecessarily requested client account information. After tightening instructions and adding a filter for common sensitive requests, the same test took 20.7 seconds. Both drafts used FAQ facts. One gave only the export path and needed context. This is a smoke test, not a quality guarantee. Human review remains necessary.

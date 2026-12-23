@@ -1,6 +1,6 @@
 # ReplyDesk local companion
 
-On this branch, run `python desk/server.py --open` for the multi-brand dashboard. See [setup](docs/SETUP.md), [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md) and [extension audit](docs/EXTENSION.md). The original extension below has a separate browser profile configuration. It does not import the companion database.
+On this branch, run `python desk/server.py --open` for the multi-brand dashboard. See [setup](docs/SETUP.md), [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md) and [extension audit](docs/EXTENSION.md). Use [browser pairing](docs/BRIDGE.md) for selected text, [Discovery](docs/DISCOVERY.md) for approved feeds and Scrapier imports, and [Analytics](docs/OUTCOMES.md) for tracked results. The legacy extension below still has its own separate provider settings.
 
 <p align="center">
   <img src="promo/promo-marquee-1440x560.png" alt="InstaReply AI Banner" width="100%">
