@@ -221,7 +221,7 @@ class Connections(unittest.TestCase):
         item = self.call(brand + "/items", {"platform": "Other", "text": "Question"})[1]
         path = brand + "/items/" + item["id"]
 
-        def change(*args):
+        def change(*args, **kwargs):
             with patch.object(server.ai, "models", return_value=["sample"]):
                 self.assertEqual(
                     self.call(

@@ -3,7 +3,7 @@
 ## Connect from this PC
 
 1. Open **Connections → AI assistants (MCP)** in the unlocked desktop dashboard.
-2. Select **Test MCP**. ReplyDesk starts the pinned local server using uv offline, negotiates a real MCP session, checks all ten tools and authenticates a read of `replydesk://health`. This checks the dashboard connection without reading any brand records, generating drafts or contacting social services.
+2. Select **Test MCP**. ReplyDesk starts the pinned local server using uv offline, negotiates a real MCP session, checks all 14 tools and authenticates a read of `replydesk://health`. This checks the dashboard connection without reading any brand records, generating drafts or contacting social services.
 3. For Codex, select **Connect Codex** and confirm. The installer retests the bridge, then adds a single `[mcp_servers.replydesk]` section to the current user's Codex configuration. Restart the client and open a fresh conversation. The dashboard can check the registration on disk. Ask your client to list ReplyDesk brands to verify the client loaded it.
 4. For another trusted local client, open **Other AI clients**. Copy the generated JSON or TOML and merge the ReplyDesk entry into your client settings. Keep other servers intact. The snippet uses absolute paths unique to this machine. Keep it private.
 
@@ -39,7 +39,7 @@ Open a new local Codex chat and try `$replydesk Show my brands and help me revie
 
 ## Isolated verification
 
-Run `uv run --offline --script desk/test_mcp.py` for the ten tool contracts. For the setup and health checks, use PowerShell from the repository root after uv has cached the SDK.
+Run `uv run --offline --script desk/test_mcp.py` for the 14 tool contracts. For the setup and health checks, use PowerShell from the repository root after uv has cached the SDK.
 
 ```powershell
 $env:REPLY_TEST_STDIO = '1'
@@ -48,15 +48,27 @@ python -m unittest discover -s desk -p test_client_setup.py
 
 These tests use temporary Codex configuration files, a fixture dashboard and a synthetic workspace key. They exercise the actual stdio handshake and verify that an incorrect key fails.
 
+## Change the drafting model
+
+Try “List my ReplyDesk models and tell me which one this brand uses.” Then ask “Set this brand to Basalt using the first loaded model. Leave all other brands alone.” To undo the change, ask “Have this brand use the workspace default again.”
+
+Use `list_ai_models` to check availability and the current choice. Take an exact ID from the selected provider’s `catalog` entry. A change affects future ReplyDesk drafts and leaves your chat model alone. Switching providers does not run a test.
+
+For a cloud sample or draft, explain what will be shared and that the request may use credits. Get explicit permission for that request. Only then pass `cloud_consent` as `Provider/model` for the requested sample or use `active.cloud_consent` for the selected brand’s draft. This field records the client’s assertion of consent. The service checks that the choice matches. It cannot verify a conversation with the user. Keep tool approval on and use only trusted clients. See [AI setup and data sharing](AI.md).
+
 ## Available operations
 
 | Tool | Effect |
 | --- | --- |
 | `list_brands` | Read names and IDs across the owner's workspace. |
-| `save_brand` | Create using `profile.name` or pass a specific `brand_id` to update only supplied profile fields. Account labels are plain text. The optional default goal is Audience, Sales or Support. Model and background service settings are unavailable. |
+| `save_brand` | Create using `profile.name` or pass a specific `brand_id` to update only supplied profile fields. Account labels are plain text. The optional default goal is Audience, Sales or Support. Use `set_ai_model` for model changes. Background service settings are unavailable. |
 | `add_opportunity` | Store a supplied platform, conversation text and optional HTTPS link locally. No fetch. |
 | `search_opportunities` | Search stored conversations by platform, text or topic. Return up to 50 ranked snippets, excluding archived and blocked records. |
-| `generate_draft` | Store two alternatives using the brand's [Basalt or Ollama model](AI.md) or the workspace default. Regenerating replaces an unapproved draft. |
+| `list_ai_models` | Read current settings and model availability. Optional `brand_id` shows overrides and optional `provider` limits the catalog. |
+| `set_ai_model` | Save an available `provider` and `model`. Supply `scope` as `workspace` or `brand`. Only brand scope takes a `brand_id`. |
+| `reset_ai_model` | Restore the workspace default for one `brand_id`. |
+| `test_ai_model` | Ask a fictional question with the specified `provider` and `model`. Cloud tests require `cloud_consent`. |
+| `generate_draft` | Store two alternatives using the brand’s model or workspace default. A cloud request requires matching `cloud_consent`. Regenerating replaces an unapproved draft. |
 | `analytics` | Read recorded metrics, topic and platform breakdowns and a rolling daily overview. |
 | `daily_queue` | Read one brand's prioritized New and Draft items, with score explanations. The default limit is 10 and maximum is 50. |
 | `learning_insights` | Read the brand's feedback totals, ranking adjustments and current style guidance. |

@@ -94,8 +94,9 @@ def check(p):
     assert p.evaluate("sessionStorage.keyValue") != server.TOKEN
     shot("welcome")
     click("Connections")
-    panel("ai")
-    p.get_by_label("Local provider").select_option("Basalt")
+    click("Switch AI model")
+    click("Basalt")
+    assert p.locator("#body-ai [role=status]").count() == 1
     assert p.get_by_label("Basalt model").input_value() == "sample-basalt"
     click("Test AI")
     wait("Basalt · sample-basalt replied")
@@ -113,13 +114,13 @@ def check(p):
     assert p.get_by_label("Basalt model").input_value() == "sample-basalt"
     click("Test AI")
     wait("Check a printed proof")
-    p.get_by_label("Local provider").select_option("Ollama")
+    click("Ollama")
     p.get_by_label("Ollama model").select_option("sample:2b")
     click("Save model")
     wait("Saved sample:2b for Cedar Studio")
     panel("mcp")
     click("Test MCP")
-    wait("10 tools available", 45000)
+    wait("14 tools available", 45000)
     p.get_by_text("Other AI clients").click()
     click("Copy JSON")
     copied = json.loads(p.evaluate("navigator.clipboard.readText()"))

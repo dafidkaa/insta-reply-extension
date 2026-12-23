@@ -1,12 +1,12 @@
 # ReplyDesk user guide
 
-Review conversations from multiple brands, prepare replies with local AI and decide what to send. Start with one question. You can try the full drafting workflow before connecting any social accounts.
+Review conversations from multiple brands, prepare replies with your chosen AI and decide what to send. Start with one question. You can try the full drafting workflow before connecting any social accounts.
 
 ## Your first reply
 
 1. Open the **Open ReplyDesk** shortcut on the PC running ReplyDesk. It starts the service if necessary and signs you in. For a fresh install, run **python desk/desktop.py** from the project folder.
 2. Select **Create brand**. Enter a name, or open **Start from a website or pasted text**. Check any suggested facts before saving. For another brand later, use the plus button beside the brand selector.
-3. In **Connections → Local AI**, check the provider and model. Choose **Test AI** to try a sample. If the workspace default works for you, you're ready to draft.
+3. Click the **AI** button under the page title to check the provider and model. Choose **Test AI** to try a sample. If the workspace default works for you, you're ready to draft.
 4. Choose **Go to inbox → Add conversation**. Pick a platform and paste a question you have permission to use. Try “How can I check the colors of a poster before printing 100 copies?” for a print business. Choose **Add to inbox**.
 5. Open **Today**. Check the brand and account, select **Draft with AI**, compare the two versions and edit the answer. **Save draft** keeps it for later. **Approve & next** saves an approval locally. Nothing is sent.
 
@@ -14,13 +14,30 @@ Review conversations from multiple brands, prepare replies with local AI and dec
 
 > $replydesk List my brands. If I have none, ask for my brand name, what I sell, who I help and how I want to sound. Show me the suggested profile before saving it.
 
-### Choose your local AI
+## Switch drafting AI
 
-Open **Connections → Local AI** on the host PC, even before creating a brand. Select **Basalt** or **Ollama**, choose a model and click **Test AI**. The test uses a fictional print studio. It shows a reply and elapsed time without saving a conversation.
+The **AI** button below the page title shows the current provider. Click it from any page, or open **Connections → Drafting AI**. In Today, check the selected conversation’s brand before saving a change.
 
-**Set workspace default** applies your choice to new brands and any brand without its own saved model. For one brand, select **Save model** instead. **Use workspace default** clears a brand's override. The same choice powers Codex draft requests, Today, calendar posts and optional background drafts.
+1. Choose **This brand** to change one brand or **Workspace** to change the default on the host PC. Before your first brand, the picker edits the workspace default.
+2. Select **Basalt**, **Codex**, **Claude** or **Ollama**. Choose a model from the list. Use **Refresh models** after signing in or starting a local service.
+3. **Test AI** is optional. It uses a fictional print question and shows a sample and elapsed time. Testing leaves your settings and conversations alone.
+4. Choose **Save model** for the selected brand or **Set workspace default** for new brands and brands without a saved model. **Use workspace default** clears an individual brand’s choice.
 
-Keep the selected local service running. Basalt can load a model when first used, so the first reply can take longer. If the service is offline, ReplyDesk leaves your draft alone. You can always write by hand.
+**Local drafting.** Basalt and Ollama run on the ReplyDesk PC. Keep the chosen service running. The first generation can take longer while a model loads. ReplyDesk leaves your existing draft alone if the model fails.
+
+**Cloud drafting.** Codex uses your ChatGPT sign-in in the Codex CLI. Claude uses Claude Code. If either is signed out, choose **Copy sign-in command**, run the command in a terminal on the ReplyDesk PC, finish signing in and refresh the list. Model access depends on your account.
+
+**Before sending.** Selecting a model does not generate anything. The dashboard asks before a cloud request, which may use credits. A real draft sends conversation text or a post brief, brand facts, style guidance and examples. Codex may include your global instructions. Automatic background drafts pause while a cloud provider is selected. For browser captures, use the dashboard to confirm cloud drafting.
+
+These choices control ReplyDesk drafts. Your open Codex or Claude chat keeps its own model. You can also switch through a trusted MCP client.
+
+> $replydesk Show me which AI is selected and list the available models for Basalt, Codex and Claude. Make no changes.
+
+> $replydesk Switch only [brand] to Codex. Show me the available models and let me pick one. Do not generate any drafts.
+
+> $replydesk Have [brand] use the workspace default again.
+
+> $replydesk Set the workspace default to Basalt. If there are multiple models, show the list and ask which one I want. Keep individual brand choices.
 
 ## Control with Codex
 
@@ -40,7 +57,7 @@ Use Codex on the computer running ReplyDesk. Open a new local chat and type **$r
 
 > $replydesk For [brand], draft replies to the three highest-priority New conversations that allow AI writing. Leave existing drafts alone and show me the alternatives for review.
 
-**What Codex controls.** The ten tools cover brand lookup and updates, saving a conversation, searching saved items, reviewing the queue, generating reply drafts, reporting results, inspecting learning, checking listening health and reading weekly ideas. Generating again replaces a saved unapproved draft.
+**What Codex controls.** The 14 tools cover model selection and testing, brand lookup and updates, saving a conversation, searching saved items, reviewing the queue, generating reply drafts, reporting results, inspecting learning, checking listening health and reading weekly ideas. Generating again replaces a saved unapproved draft.
 
 **What you control.** Use the dashboard for account connections, public searches, feedback, approvals and Postiz handoff. MCP cannot send messages or publish. Codex clients can receive data from the brands you ask about. Only use a trusted client and keep credentials out of chat.
 
@@ -94,7 +111,7 @@ Select **Brand profile** to enter products, audience, tone, examples, languages 
 
 **Pipeline.** Use **Add lead** in Today for promising conversations. Open the record to track Lead, Contacted, Won or Lost and add notes. A buying signal is a suggestion. ReplyDesk does not contact anyone.
 
-**Calendar.** Choose an original post idea from recent inbox questions or write a brief. Select the day, platform and account, then **Draft local post**. A calendar date is a reminder. It does not schedule publication.
+**Calendar.** Choose an original post idea from recent inbox questions or write a brief. Select the day, platform and account, then **Draft post**. A calendar date is a reminder. It does not schedule publication.
 
 **Postiz handoff.** Open approved copy in **Drafts**. If draft export is enabled and a supported channel is mapped, preview the exact text and destination, then confirm in the dashboard. Postiz receives a standalone draft. To reply inside a specific thread, open the original, verify your signed-in account and paste the approved reply yourself.
 
@@ -110,6 +127,6 @@ Select **Brand profile** to enter products, audience, tone, examples, languages 
 
 **Codex cannot see ReplyDesk.** Open **Connections → AI assistants (MCP) → Test MCP**. Use **Connect Codex** if setup is missing. Open a new local Codex chat, then restart Codex if needed. The test checks the bridge. Your current chat may have loaded an earlier set of tools.
 
-**No results or drafts.** Check the selected brand and filters, saved search status and exclusions. If local AI is unavailable, check Basalt on port 17864 or Ollama on port 11434 on this PC. Choose **Connections → Local AI → Refresh models**, then **Test AI**. The provider will only change when you choose it.
+**No results or drafts.** Check the selected brand and filters, saved search status and exclusions. If local AI is unavailable, check Basalt on port 17864 or Ollama on port 11434 on this PC. Choose **Connections → Drafting AI → Refresh models**, then **Test AI**. The provider will only change when you choose it.
 
 **Using ChatGPT on the web.** A local Codex connection applies on this computer. ChatGPT in a browser needs a separate supported remote connection. Keep the local dashboard and workspace key private.

@@ -18,6 +18,8 @@
 
 ## Simplified setup
 
+- [x] [Switch drafting providers and models](docs/AI.md) in the dashboard or through MCP. Check sign-in, test a sample, save a workspace or brand choice and restore inheritance.
+
 - [x] [Local Basalt and Ollama](docs/AI.md) with provider selection, a workspace default, brand overrides and synthetic tests from Connections and MCP.
 
 - [x] Searchable [user guide](skills/replydesk/references/guide.md) in the dashboard and [Codex skill](docs/MCP.md#install-the-replydesk-skill) with an authenticated connection check.

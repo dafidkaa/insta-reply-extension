@@ -1,4 +1,4 @@
-"""Loopback-only drafts. No credentials, account IDs, tools or shared history."""
+"""One brand per draft. Cloud requests require a matching per-request choice."""
 
 import json
 import os
@@ -10,8 +10,10 @@ from pathlib import Path
 from threading import BoundedSemaphore
 
 import campaigns
+import cloud
 
 DEFAULT_MODEL = "qwen3.5:9b"
+PROVIDERS = ("Basalt", *cloud.PROVIDERS, "Ollama")
 _SERVICES = {"Ollama": (11434, "/api/"), "Basalt": (17864, "/v1/")}
 _SLOT = BoundedSemaphore(1)
 _SCHEMA = {
@@ -120,10 +122,15 @@ def _basalt_models():
 
 
 def models(provider="Ollama") -> list[str]:
+    if provider in cloud.PROVIDERS:
+        info = cloud.catalog(provider)
+        if not info["ready"]:
+            raise RuntimeError(info["reason"])
+        return info["models"]
     if provider == "Basalt":
         return _basalt_models()
     if provider != "Ollama":
-        raise ValueError("Choose Basalt or Ollama.")
+        raise ValueError("Choose a supported AI provider.")
     return sorted(_weights(), key=lambda name: (name != DEFAULT_MODEL, name))
 
 
@@ -325,20 +332,33 @@ def _basalt(model, messages):
     return choices[0]
 
 
-def generate(brand: dict, item: dict, edits: list[str], mode: str) -> list[str]:
+def generate(
+    brand: dict, item: dict, edits: list[str], mode: str, *, cloud_consent=None
+) -> list[str]:
     """Use one brand and its ranked approved examples per call."""
     messages = _context(brand, item, edits, mode)
     model = brand.get("model") or DEFAULT_MODEL
     provider = brand.get("ai_provider") or "Ollama"
+    if cloud_consent and provider not in cloud.PROVIDERS:
+        raise ValueError(
+            "The drafting provider changed. Check the current model first."
+        )
     if not _SLOT.acquire(blocking=False):
-        raise RuntimeError("Local drafting is busy. Retry shortly.")
+        raise RuntimeError("Drafting is busy. Retry shortly.")
     try:
         if provider == "Basalt":
             response = _basalt(model, messages)
         elif provider == "Ollama":
             response = _ollama(model, messages)
+        elif provider in cloud.PROVIDERS:
+            if cloud_consent != f"{provider}/{model}":
+                raise ValueError(
+                    f"Confirm cloud drafting with {provider} and the selected model first. "
+                    "This shares draft context and may use credits."
+                )
+            response = cloud.draft(provider, model, messages, _SCHEMA)
         else:
-            raise ValueError("Choose Basalt or Ollama.")
+            raise ValueError("Choose a supported AI provider.")
         replies = _parse(response)
         if not any(
             str(brand.get(field) or "").strip() for field in ("products", "knowledge")

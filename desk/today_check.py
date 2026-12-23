@@ -191,7 +191,7 @@ def check(p):
     click("Calendar")
     p.locator("[data-idea]").first.click()
     p.locator(".plan [name=account]").select_option("X @cedar")
-    click("Draft local post")
+    click("Draft post")
     expect(p.locator("dialog #approve")).to_have_text("Approve post")
     expect(p.locator("dialog [name=stage]")).to_have_value("Draft")
     click("Close")

@@ -24,6 +24,7 @@ except ModuleNotFoundError:
 @unittest.skipIf(ClientSession is None, "Run uv run --script desk/test_mcp.py")
 class MCPTest(unittest.IsolatedAsyncioTestCase):
     async def test_stdio(self):
+        import cloud
         import core
         import server
 
@@ -34,6 +35,25 @@ class MCPTest(unittest.IsolatedAsyncioTestCase):
         )
         self.enterContext(
             patch.object(server.ai, "generate", return_value=["First", "Second"])
+        )
+        self.enterContext(
+            patch.object(
+                server.ai, "_basalt_models", return_value=["local-1", "local-2"]
+            )
+        )
+        self.enterContext(
+            patch.object(server.ai, "_weights", return_value={"local-tag": 5000000})
+        )
+        self.enterContext(
+            patch.object(
+                cloud,
+                "catalog",
+                side_effect=lambda provider: {
+                    "models": ["demo"] if provider == "Codex" else ["sonnet"],
+                    "ready": provider == "Codex",
+                    "reason": "" if provider == "Codex" else "Sign in first",
+                },
+            )
         )
         core.setup()
         key = core.ROOT / "access.txt"
@@ -55,6 +75,10 @@ class MCPTest(unittest.IsolatedAsyncioTestCase):
                 {
                     "save_brand",
                     "list_brands",
+                    "list_ai_models",
+                    "set_ai_model",
+                    "reset_ai_model",
+                    "test_ai_model",
                     "add_opportunity",
                     "generate_draft",
                     "search_opportunities",
@@ -78,6 +102,55 @@ class MCPTest(unittest.IsolatedAsyncioTestCase):
                 )
             )["id"]
             b = (await invoke("save_brand", profile={"name": "B"}))["id"]
+            options = await invoke("list_ai_models", brand_id=a)
+            self.assertEqual(
+                options["catalog"]["Basalt"]["models"], ["local-1", "local-2"]
+            )
+            self.assertFalse(options["catalog"]["Claude"]["ready"])
+            self.assertNotIn("private", str(options))
+            await invoke(
+                "set_ai_model", provider="Basalt", model="local-1", scope="workspace"
+            )
+            for args in [
+                {"scope": "brand"},
+                {"scope": "workspace", "brand_id": a},
+                {"scope": "brand", "brand_id": "../default"},
+            ]:
+                await invoke(
+                    "set_ai_model", True, provider="Codex", model="demo", **args
+                )
+            await invoke(
+                "set_ai_model",
+                True,
+                provider="Claude",
+                model="sonnet",
+                scope="workspace",
+            )
+            await invoke(
+                "set_ai_model",
+                True,
+                provider="Codex",
+                model="--help",
+                scope="workspace",
+            )
+            override = await invoke(
+                "set_ai_model",
+                provider="Codex",
+                model="demo",
+                scope="brand",
+                brand_id=a,
+            )
+            self.assertTrue(override["override"])
+            self.assertEqual(override["active"]["cloud_consent"], "Codex/demo")
+            self.assertEqual(
+                (await invoke("list_ai_models", brand_id=b))["active"]["model"],
+                "local-1",
+            )
+            sample = await invoke("test_ai_model", provider="Basalt", model="local-2")
+            self.assertEqual(sample["sample"], "First")
+            inherited = await invoke("reset_ai_model", brand_id=a)
+            self.assertFalse(inherited["override"])
+            self.assertEqual(inherited["active"]["model"], "local-1")
             await invoke("save_brand", brand_id=a, profile={"keywords": "test"})
             await invoke("save_brand", True, brand_id=a, profile={"recurring": True})
             self.assertNotIn("private", str(await invoke("list_brands")))

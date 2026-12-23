@@ -60,6 +60,8 @@ The owner reviews the exact term, brand, source and credits, then explicitly con
 
 ### Local draft preparation
 
+Automatic drafting pauses for brands using Codex or Claude. Choose a [local model](AI.md) to resume or draft manually from the dashboard.
+
 Set a per-brand daily limit from 0 to 24. One attempt per hour targets a fresh, undrafted match for the [account goal](TODAY.md). Sales uses the high-intent rule. Audience and Support use relevant discussions and questions. Unassigned items with multiple possible accounts, unknown publication times, exclusions, already handled discussions, Hacker News and Stack Overflow are skipped. Unsuccessful attempts count. A withheld item is skipped for the rest of the UTC day. The worker never approves or exports. The pipeline uses a local model and [brand-specific examples](RANKING.md).
 
 Use [public listening](LISTENING.md) for separately approved searches and Bluesky creator feeds. These have their own schedule and limits. They never spend Scrapier credits.

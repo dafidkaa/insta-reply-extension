@@ -134,7 +134,9 @@ def route(method, brand, data):
 
         available(db)
         profile = core.draft_profile(db, b)
-    choices = ai.generate(profile, item, edits, "Original post")
+    choices = ai.generate(
+        profile, item, edits, "Original post", cloud_consent=data.get("cloud_consent")
+    )
     if any(ranking.excluded(text, b["exclusions"]) for text in choices):
         raise ValueError("Drafts withheld due to a brand exclusion.")
     with core.database() as db:

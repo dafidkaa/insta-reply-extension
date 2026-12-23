@@ -16,6 +16,10 @@ from mcp.client.stdio import stdio_client
 
 EXPECTED = {
     "list_brands",
+    "list_ai_models",
+    "set_ai_model",
+    "reset_ai_model",
+    "test_ai_model",
     "save_brand",
     "add_opportunity",
     "generate_draft",

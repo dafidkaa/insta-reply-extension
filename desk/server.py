@@ -10,7 +10,6 @@ import re
 import secrets
 import ssl
 import threading
-import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
@@ -18,6 +17,7 @@ from pathlib import Path
 
 import adaptive
 import ai
+import ai_settings
 import bridge
 import client_setup
 import core
@@ -78,51 +78,8 @@ def api(method, path, d):
         if d.get("confirm") != "connect-codex":
             raise ValueError("Confirm the Codex configuration change first.")
         return client_setup.install()
-    inventory = re.fullmatch(r"/api/ai/models/(Basalt|Ollama)", path)
-    if get and inventory:
-        return {"models": ai.models(inventory[1])}
-    if not get and path == "/api/ai/default":
-        provider = core.clean(d, "ai_provider", True)
-        model = core.clean(d, "model", True)
-        if model not in ai.models(provider):
-            raise ValueError("Choose a model available on this PC.")
-        with core.database() as db:
-            db.execute(
-                "INSERT OR REPLACE INTO ai_defaults(id, provider, model) VALUES(1,?,?)",
-                (provider, model),
-            )
-        return {"defaultProvider": provider, "defaultModel": model}
-    if not get and path == "/api/ai/test":
-        with core.database() as db:
-            default = core.draft_profile(db, {})
-        provider = core.clean(d, "ai_provider") or default["ai_provider"]
-        model = core.clean(d, "model")
-        if provider not in ("Basalt", "Ollama") or (
-            provider != default["ai_provider"] and not model
-        ):
-            raise ValueError("Choose a provider and a local model.")
-        model = model or default["model"]
-        start = time.monotonic()
-        replies = ai.generate(
-            {
-                "name": "Sample print studio",
-                "ai_provider": provider,
-                "model": model,
-                "knowledge": "Customers can request one printed proof on the chosen paper before approving a run.",
-            },
-            {
-                "text": "How can I check the colors of a poster before printing a whole batch?",
-                "platform": "Other",
-            },
-            [],
-            "Helpful",
-        )
-        return {
-            "ai_provider": provider,
-            "model": model,
-            "sample": replies[0],
-            "seconds": round(time.monotonic() - start, 1),
-        }
+    if path.startswith("/api/ai/"):
+        return ai_settings.route(method, path, d)
     accounts = re.fullmatch(r"/api/brands/([a-f0-9]{32})/accounts", path)
     if accounts and not get:
         with core.database() as db:
@@ -173,7 +130,11 @@ def api(method, path, d):
     brand, action, item, generate = m.groups()
     if not get and generate and action == "items":
         return core.generate_reply(
-            brand, item, core.clean(d, "mode") or "Helpful", revision=d.get("revision")
+            brand,
+            item,
+            core.clean(d, "mode") or "Helpful",
+            revision=d.get("revision"),
+            cloud_consent=d.get("cloud_consent"),
         )
     if not get and action == "discover" and not item:
         return {"added": jobs.discover(brand)}
@@ -241,6 +202,7 @@ class Handler(BaseHTTPRequestHandler):
             "/guide.css": "text/css",
             "/guide.md": "text/plain",
             "/app.js": "text/javascript",
+            "/ai.js": "text/javascript",
             "/review.js": "text/javascript",
             "/discovery.js": "text/javascript",
             "/outcomes.js": "text/javascript",

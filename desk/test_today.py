@@ -57,7 +57,7 @@ class ReviewTest(unittest.TestCase):
     def test_pause_during_inference_prevents_stale_copy(self):
         item = self.add()
 
-        def pause(*_):
+        def pause(*_, **kwargs):
             call(self.base + "/learning", action="pause")
             return ["Try a proof.", "Check the color."]
 
@@ -290,7 +290,7 @@ class ReviewTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 call(self.base + "/plan", **(args | update))
 
-        def change(*_):
+        def change(*_, **kwargs):
             call(self.base, description="Updated")
             return ["One", "Two"]
 

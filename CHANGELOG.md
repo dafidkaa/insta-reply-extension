@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased on codex/multibrand
 
+- Added a provider and model switcher to the dashboard and MCP. Codex and Claude Code can draft on request with per-request confirmation. Automatic drafting remains local. The picker shows sign-in help and supports a fictional test before saving.
+
 - Added local Basalt drafting, a persistent workspace AI default and per-brand provider choices for replies and planned posts. Existing saved Ollama models keep their provider.
 
 - Added a searchable user guide with copyable Codex prompts, an optional ReplyDesk skill and a local MCP diagnostic.

@@ -170,7 +170,7 @@ window.Today = (() => {
       <label>Post brief<textarea maxlength="500" name="brief">${esc(ideas[0]?.brief || "")}</textarea></label>
       <div class="plan-controls">${field("date", "Plan date", ideas[0]?.date || new Date().toLocaleDateString("sv-SE"), "date")}
       ${select("platform", "Platform", available, first)}<div class="plan-account">${accounts(first)}</div></div>
-      <div class="row"><button class="primary" type="button" data-compose>Draft local post</button><small>Saved for review. Nothing is scheduled.</small></div>
+      <div class="row"><button class="primary" type="button" data-compose>Draft post</button><small>Saved for review. Nothing is scheduled.</small></div>
       </details></section>`;
     const el = (s) => host.querySelector(s),
       fieldEl = (n) => el("[name=" + n + "]");
@@ -200,7 +200,7 @@ window.Today = (() => {
       const compose = e.target.closest("[data-compose]");
       if (!compose) return;
       host.inert = true;
-      compose.textContent = "Drafting locally…";
+      compose.textContent = "Drafting…";
       try {
         const data = Object.fromEntries(
           ["date", "brief", "platform", "account"].map((n) => [
@@ -208,7 +208,13 @@ window.Today = (() => {
             fieldEl(n).value,
           ]),
         );
-        const result = await request(path, { ...data, action: "draft" });
+        const consent = await DraftAI.consent(b.id);
+        if (!consent || !host.isConnected) return;
+        const result = await request(path, {
+          ...data,
+          ...consent,
+          action: "draft",
+        });
         if (!host.isConnected || state?.brand.id !== b.id) return;
         await load(b.id);
         const row = state?.items.find((i) => i.id === result.id);
@@ -216,7 +222,7 @@ window.Today = (() => {
       } catch (err) {
         toast(err.message);
       } finally {
-        compose.textContent = "Draft local post";
+        compose.textContent = "Draft post";
         host.inert = false;
       }
     };
@@ -337,6 +343,7 @@ window.Today = (() => {
       const visible = all.filter((i) => mode === "All" || i.goal === mode);
       const row = visible.find((i) => i.id === chosen) || visible[0];
       chosen = row?.id;
+      DraftAI.header();
       const alternatives = row
         ? variants(
             queue.items.find((i) => variants(i).some((v) => v.id === row.id)),
@@ -495,6 +502,8 @@ window.Today = (() => {
           return;
         if (row.accounts.length > 1 && !account)
           throw Error("Choose an account first.");
+        const consent = await DraftAI.consent(row.brand);
+        if (!consent || !host.isConnected) return;
         if (account !== row.account) {
           const saved = await request(path + "/review", {
             ...payload,
@@ -504,9 +513,10 @@ window.Today = (() => {
           row.revision = payload.revision = saved.revision;
           row.account = account;
         }
-        control.textContent = "Drafting locally…";
+        control.textContent = "Drafting…";
         try {
           await request(path + "/items/" + row.id + "/generate", {
+            ...consent,
             revision: payload.revision,
             mode: row.original_post ? "Original post" : "Helpful",
           });

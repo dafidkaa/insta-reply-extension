@@ -34,7 +34,7 @@ def check(context, http):
     guide.on("request", lambda req: requests.append(req.url))
     guide.reload()
     expect(guide.get_by_role("heading", name="ReplyDesk user guide")).to_be_visible()
-    expect(guide.locator("section")).to_have_count(7)
+    expect(guide.locator("section")).to_have_count(8)
     assert guide.evaluate("window.opener === null")
     assert guide.evaluate("sessionStorage.getItem('keyValue') === null")
 
@@ -64,6 +64,8 @@ def check(context, http):
     assert guide.locator("img").count() == 0
     name.fill("")
     field = guide.get_by_label("Find a feature")
+    field.fill("Switch drafting AI")
+    expect(guide.get_by_role("heading", name="Switch drafting AI")).to_be_visible()
     field.fill("SearXNG")
     expect(guide.locator("section:visible")).to_have_count(1)
     expect(guide.get_by_role("heading", name="Find conversations")).to_be_visible()

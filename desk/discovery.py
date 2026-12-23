@@ -13,6 +13,7 @@ from threading import Lock
 
 import adaptive
 import campaigns
+import cloud
 import core
 import ranking
 import scrapier
@@ -88,6 +89,7 @@ def status(db, b):
         "allowed": scrapier.allowed(),
         "sources": {k: v[2] for k, v in scrapier.CATALOG.items()},
         "auto": rule(db, b["id"]),
+        "cloud": core.draft_profile(db, b)["ai_provider"] in cloud.PROVIDERS,
         "youtube": bool(os.getenv(VIDEO_KEY)),
         "runs": [
             {"source": s, "at": t, "credits": c, "status": st, "added": n}
@@ -297,6 +299,8 @@ def prepare_one(brand):
         if attempts >= count:
             return
         b = core.read(db, brand)
+        if core.draft_profile(db, b)["ai_provider"] in cloud.PROVIDERS:
+            return  # Unattended drafts must stay local. Do not spend a daily attempt.
         ranker = ranking.Ranker(b)
         model = adaptive.model(db, b)
         handled = campaigns.handled(db)

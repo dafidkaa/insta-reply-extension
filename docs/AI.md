@@ -1,12 +1,30 @@
-# ReplyDesk local drafts
+# Choose a drafting provider and model
 
-Open **Connections → Local AI**. Choose a provider and model, then select **Test AI**. A fictional print studio supplies the entire example. You can check the reply and elapsed time before creating a brand.
+Open **AI** under the page title or **Connections → Drafting AI**. The header shows the current choice. In Today the choice follows the selected conversation’s brand.
 
-- **Set workspace default** appears on the host PC when your selection differs from the current default. New brands inherit it. Fresh workspaces begin with Ollama and `qwen3.5:9b`.
-- **Save model** pins the selection to the current brand. An existing saved Ollama model stays with Ollama. **Use workspace default** removes the override.
-- **Refresh models** checks the selected service again. The app never downloads a model or retries a failed request on another provider. You can keep editing by hand while the service is offline.
+1. Choose **This brand** or **Workspace**. The host PC can set a workspace default even before you create your first brand.
+2. Select a provider, then a model from its list. **Refresh models** checks again after a sign-in or service change.
+3. Optionally select **Test AI** to ask a fictional print studio question and see the reply and elapsed time. The test leaves your settings and drafts alone.
+4. Choose **Save model** for the selected brand or **Set workspace default** for brands without their own model. **Use workspace default** removes a brand override.
 
-The dashboard, extension captures reviewed in ReplyDesk, background worker, calendar and MCP drafts use the same choice. Both adapters connect directly to fixed loopback addresses, ignore system proxies, reject redirects and recheck the selected model before sending any conversation text. Keep the inference server itself private. ReplyDesk does not pass a provider key. A listed model still needs chat and JSON schema support.
+The same choices are available through [MCP](MCP.md). Changing the model affects future ReplyDesk drafts. It leaves the model in an existing chat or MCP client alone. New workspaces start with Ollama and `qwen3.5:9b`. Existing local defaults and brand choices survive upgrades. If a provider fails, you can still edit by hand. ReplyDesk never downloads a model or retries on another provider.
+
+## Cloud drafting
+
+Install the native CLI on the ReplyDesk PC. Run the sign-in command as the user who starts ReplyDesk, then choose **Refresh models**. On Windows the picker can copy the command with the `.exe` suffix.
+
+| Provider | Sign in | Model list |
+| --- | --- | --- |
+| [Codex](https://developers.openai.com/codex/noninteractive/) | `codex login` with ChatGPT | Visible IDs in the Codex model cache. Open Codex once if the cache is empty. |
+| [Claude Code](https://code.claude.com/docs/en/cli-reference) | `claude auth login` with a Claude account | [Model aliases](https://code.claude.com/docs/en/model-config) `sonnet`, `opus` and `haiku`. |
+
+Availability and cost depend on the account. Selecting or saving a model does not generate anything. The dashboard asks before each cloud test, reply or planned post. Tests use fictional content. Real requests share the conversation or brief, brand facts, style guidance and examples with the selected provider. Codex may include global instructions. The signed-in client and provider may keep logs. Keep private information out of drafting context.
+
+ReplyDesk uses a separate temporary working directory and passes text through standard input. Shell and browsing tools are disabled for generation. The app does not ask for provider API keys. For a brand using cloud AI, automatic draft preparation pauses. Open the dashboard to confirm a cloud draft for a browser capture.
+
+## Local drafting
+
+Basalt and Ollama use fixed loopback addresses, ignore system proxies, reject redirects and recheck the selected model before sending conversation text. Keep the inference server private. A listed model still needs chat and JSON schema support.
 
 ## Basalt
 

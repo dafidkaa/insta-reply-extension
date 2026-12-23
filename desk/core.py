@@ -12,7 +12,9 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import adaptive
+import ai
 import campaigns
+import cloud
 import feeds
 import learning
 import ranking
@@ -90,10 +92,6 @@ def setup():
     with database() as db:
         db.executescript("""
         CREATE TABLE IF NOT EXISTS brands(id TEXT PRIMARY KEY, data TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS ai_defaults(
-            id INTEGER PRIMARY KEY CHECK(id=1),
-            provider TEXT NOT NULL CHECK(provider IN ('Basalt','Ollama')),
-            model TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS items(
             brand TEXT REFERENCES brands(id), id TEXT, data TEXT NOT NULL,
             PRIMARY KEY(brand,id));
@@ -102,6 +100,23 @@ def setup():
             brand TEXT REFERENCES brands(id), item TEXT, at INTEGER, action TEXT, example TEXT);
         CREATE INDEX IF NOT EXISTS events ON history(brand,at);
         """)
+        # Older workspaces only allowed Basalt and Ollama in this table.
+        db.execute("BEGIN IMMEDIATE")
+        previous = db.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='ai_defaults'"
+        ).fetchone()
+        migrate = previous and "'Codex'" not in previous[0]
+        if migrate:
+            db.execute("ALTER TABLE ai_defaults RENAME TO old_ai_defaults")
+        db.execute("""CREATE TABLE IF NOT EXISTS ai_defaults(
+            id INTEGER PRIMARY KEY CHECK(id=1),
+            provider TEXT NOT NULL CHECK(provider IN ('Basalt','Ollama','Codex','Claude')),
+            model TEXT NOT NULL)""")
+        if migrate:
+            db.execute(
+                "INSERT INTO ai_defaults SELECT id,provider,model FROM old_ai_defaults"
+            )
+            db.execute("DROP TABLE old_ai_defaults")
 
 
 def clean(data, key, required=False):
@@ -165,8 +180,6 @@ def brands(db):
 
 def draft_profile(db, brand):
     """Resolve the default only for brands without their own saved model."""
-    import ai
-
     if brand.get("model"):
         # Older profiles with an explicit model were always Ollama.
         return brand | {"ai_provider": brand.get("ai_provider") or "Ollama"}
@@ -176,13 +189,19 @@ def draft_profile(db, brand):
     return brand | {"ai_provider": provider, "model": model}
 
 
-def save_brand(db, body, key=None):
+def save_brand(db, body, key=None, *, checked_model=False):
     old = read(db, key) if key else {}
     b = {f: clean(old | body, f, f == "name") for f in FIELDS}
-    if b["ai_provider"] not in ("", "Basalt", "Ollama"):
-        raise ValueError("Choose Basalt or Ollama.")
+    if b["ai_provider"] and b["ai_provider"] not in ai.PROVIDERS:
+        raise ValueError("Choose a supported AI provider.")
     if not b["model"]:
         b["ai_provider"] = ""
+    if (
+        b["ai_provider"] in cloud.PROVIDERS
+        and not checked_model
+        and any(b[f] != old.get(f) for f in ("ai_provider", "model"))
+    ):
+        raise ValueError("Use the drafting model picker to choose a cloud model.")
     b.update(campaigns.settings(b, old | body))
     feeds.sources(b["feeds"])
     b.update(
@@ -366,9 +385,7 @@ def check_revision(i, revision):
         raise ValueError("This conversation changed. Copy unsaved edits, then refresh.")
 
 
-def generate_reply(brand, key, mode, expected=None, revision=None):
-    import ai
-
+def generate_reply(brand, key, mode, expected=None, revision=None, cloud_consent=None):
     with database() as db:
         db.execute("BEGIN")
         b, i = read(db, brand), read(db, brand, key)
@@ -386,7 +403,7 @@ def generate_reply(brand, key, mode, expected=None, revision=None):
         edits = learning.select(samples, scored)
         scored["learning"] = learning.summary(samples)
         profile = draft_profile(db, b)
-    choices = ai.generate(profile, scored, edits, mode)
+    choices = ai.generate(profile, scored, edits, mode, cloud_consent=cloud_consent)
     if any(ranking.excluded(text, b["exclusions"]) for text in choices):
         raise ValueError("Drafts withheld due to a brand exclusion.")
     with database() as db:

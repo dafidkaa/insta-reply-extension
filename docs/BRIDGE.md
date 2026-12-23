@@ -4,7 +4,7 @@
 2. Under **Connections** open **Social accounts** and choose a platform and handle, or import an existing Postiz channel. Use the same platform when capturing a conversation. Labels identify intended destinations. Verify the signed-in account yourself.
 3. In **Connections**, expand **Browser extension** and click **Create pairing code**. Choose **Copy code**. In the extension popup open **ReplyDesk** and paste the single-use code within two minutes. Choose **Connect brand**. Repeat per brand. Never give the extension the workspace key.
 4. Select permitted public text on a supported site. Right-click, open InstaReply AI and choose **Review selection in ReplyDesk**. The first 16,000 characters open in a private extension window. Check the selection and optional public source permalink. Choose the exact brand, platform and account, then **Save to inbox**. If Chrome blocks a site's menu, use the same extension window to paste manually.
-5. Generate alternatives locally. Edit and save the draft. Approval lives in the dashboard. Copying is manual. Check the platform rules, text, account and destination before posting yourself. Nothing is inserted or published by the bridge.
+5. Generate alternatives locally with Basalt or Ollama. If the brand uses Codex or Claude, open the saved conversation in ReplyDesk to confirm a cloud request. Edit and save the draft. Approval lives in the dashboard. Copying is manual. Check the platform rules, text, account and destination before posting yourself. Nothing is inserted or published by the bridge.
 
 ## Boundaries
 

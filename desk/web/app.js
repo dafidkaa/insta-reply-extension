@@ -140,8 +140,9 @@ function render() {
   shell.innerHTML = `<aside>${logo}<button id="menu" aria-expanded="false" aria-controls="sections">${icon("M4 6h16M4 12h16M4 18h16")} Menu</button><div class="row"><select id="brand" aria-label="Active brand" ${b ? "" : "disabled"}>${brands.map((x) => `<option value="${x.id}" ${x.id === b?.id ? "selected" : ""}>${esc(x.name)}</option>`).join("") || "<option>No brands</option>"}</select><button class="square" title="New brand" aria-label="New brand" data-act="new">${icon("M12 5v14M5 12h14")}</button></div>
  <nav id="sections">${visible.map((i) => `${i === 6 ? "<small>WORKSPACE</small>" : ""}${btn("page" + i, icon(paths[i]) + (!b && i === 0 ? "Get started" : pages[i]), i === page ? "active" : "")}`).join("")}<a class="user-guide" href="/guide" target="_blank" rel="noopener noreferrer">${icon("M12 6C8 3 4 4 2 5v14c3-1 6-1 10 1 4-2 7-2 10-1V5c-2-1-6-2-10 1zm0 0v14")}User guide</a></nav>
  <footer><span class="dot"></span> Local ${btn("refresh", "Refresh")} ${btn("lock", "Lock")}</footer></aside>
- <main><header><div><h1>${heading}</h1></div><div class="row">${btn("theme", document.documentElement.dataset.theme === "dark" ? "Light" : "Dark")}${b ? (page === 7 ? btn("page0", "Go to inbox") : btn("add", "Add conversation", "primary")) : ""}</div></header>
+ <main><header><div><h1>${heading}</h1><button id="ai-switch" data-act="ai-switch" aria-label="Switch AI model"><b>Switch AI</b><span></span>${icon("M6 9l6 6 6-6")}</button></div><div class="row">${btn("theme", document.documentElement.dataset.theme === "dark" ? "Light" : "Dark")}${b ? (page === 7 ? btn("page0", "Go to inbox") : btn("add", "Add conversation", "primary")) : ""}</div></header>
  <article></article></main>`;
+  DraftAI.header();
   const active = $("nav .active");
   active?.setAttribute("aria-current", "page");
   const menu = $("#menu");
@@ -154,7 +155,7 @@ function render() {
   if (page === 7) return Connections.mount(a, b);
   if (!b) {
     a.innerHTML = `<section class="welcome panel"><div><h2>Create your first brand</h2><p>Give it a name to start. Each brand has its own inbox, accounts and writing style. You can connect AI and social accounts next.</p>${btn("new", "Create brand", "primary")}</div>
-    <ol class="steps"><li><b>Name your brand</b><p>Add your business or a personal profile.</p></li><li><b>Choose your connections</b><p>Use local AI, Codex or Postiz when you need them.</p></li><li><b>Review your first reply</b><p>Paste a conversation and edit the draft yourself.</p></li></ol></section>`;
+    <ol class="steps"><li><b>Name your brand</b><p>Add your business or a personal profile.</p></li><li><b>Choose your connections</b><p>Choose your drafting AI, connect Codex or add Postiz.</p></li><li><b>Review your first reply</b><p>Paste a conversation and edit the draft yourself.</p></li></ol></section>`;
     return;
   }
   if (page === 8) return Today.mount(a);
@@ -397,7 +398,7 @@ function detail(i) {
    .join(" · ")}</p></details>
 
  ${Today.relationships(i, state.items)}
- <form id="edit">${i.blocked ? "<p>Excluded by brand rules</p>" : manual ? "<p>Write this answer yourself. Local drafting is off for this source.</p>" : ["New", "Draft"].includes(i.stage) ? `<div class="row">${select("mode", i.original_post ? "Goal" : "Reply goal", i.original_post ? ["Original post"] : ["Educational", "Personal branding", "Authority", "Conversational", "Support", "Product recommendation", "Qualify lead", "Follow-up"], i.goal === "Support" ? "Support" : i.goal === "Audience" ? "Personal branding" : "Educational")}${btn("generate", i.original_post ? "Draft again" : "✦ Generate replies", "primary")}</div>` : ""}
+ <form id="edit">${i.blocked ? "<p>Excluded by brand rules</p>" : manual ? "<p>Write this answer yourself. AI drafting is off for this source.</p>" : ["New", "Draft"].includes(i.stage) ? `<div class="row">${select("mode", i.original_post ? "Goal" : "Reply goal", i.original_post ? ["Original post"] : ["Educational", "Personal branding", "Authority", "Conversational", "Support", "Product recommendation", "Qualify lead", "Follow-up"], i.goal === "Support" ? "Support" : i.goal === "Audience" ? "Personal branding" : "Educational")}${btn("generate", i.original_post ? "Draft again" : "✦ Generate replies", "primary")}</div>` : ""}
 
  ${(i.stage === "Published" ? [] : i.alternatives).map((s, n) => btn("alt" + n, esc(s), "alt")).join("")}
 
@@ -474,6 +475,7 @@ async function action(a) {
     !Today.leave()
   )
     return;
+  if (a === "ai-switch") return DraftAI.open();
   if (a.startsWith("outcomes-")) return Outcomes.action(a);
   if (a === "lock") {
     sessionStorage.removeItem("keyValue");
@@ -633,14 +635,16 @@ async function action(a) {
     )
       throw Error("Save your changes before generating");
 
+    const consent = await DraftAI.consent(id);
+    if (!consent || !form.isConnected || !dialog.open) return;
     form.inert = true;
 
-    $("#notice").textContent = "Drafting locally…";
+    $("#notice").textContent = "Drafting…";
 
     try {
       const result = await request(
         base() + "/items/" + current.id + "/generate",
-        { mode: form.mode.value, revision: current.revision ?? 0 },
+        { ...consent, mode: form.mode.value, revision: current.revision ?? 0 },
       );
 
       if (state.brand.id === id) {
