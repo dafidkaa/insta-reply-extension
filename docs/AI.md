@@ -1,10 +1,24 @@
 # ReplyDesk local drafts
 
-Start Ollama locally. Open **Connections** and expand **Local AI**. The default is `qwen3.5:9b`. **Test AI** uses a fictional print studio and shows an example reply and its generation time. Choose **Save model** to use an installed model for the current brand. The app never pulls models. The list excludes small stubs, cloud tags and entries marked as remote. A listed model may still lack chat, reasoning controls or JSON schema support. If generation fails, use manual editing or select another local model. No paid fallback runs.
+Open **Connections → Local AI**. Choose a provider and model, then select **Test AI**. A fictional print studio supplies the entire example. You can check the reply and elapsed time before creating a brand.
 
-The adapter speaks native Ollama over 127.0.0.1 port 11434. It ignores system proxies and rejects redirects. Keep the inference server itself private. Check its bind address and firewall separately from dashboard access. Ollama's OpenAI-compatible model listing also responded locally. No LM Studio listener was detected on 1234. A separate compatible backend would require its own local model checks. OpenRouter would transmit brand and conversation data externally and could incur charges, so it remains unimplemented.
+- **Set workspace default** appears on the host PC when your selection differs from the current default. New brands inherit it. Fresh workspaces begin with Ollama and `qwen3.5:9b`.
+- **Save model** pins the selection to the current brand. An existing saved Ollama model stays with Ollama. **Use workspace default** removes the override.
+- **Refresh models** checks the selected service again. The app never downloads a model or retries a failed request on another provider. You can keep editing by hand while the service is offline.
 
-## Resource settings
+The dashboard, extension captures reviewed in ReplyDesk, background worker, calendar and MCP drafts use the same choice. Both adapters connect directly to fixed loopback addresses, ignore system proxies, reject redirects and recheck the selected model before sending any conversation text. Keep the inference server itself private. ReplyDesk does not pass a provider key. A listed model still needs chat and JSON schema support.
+
+## Basalt
+
+Run the [Basalt server](https://github.com/jesdga95/basalt) on **127.0.0.1 port 17864** with a local text model. The adapter reads `GET /v1/models`, lists Basalt-owned model aliases with loaded models first and posts to `/v1/chat/completions`. It requests one structured JSON response containing two alternatives, with thinking disabled and a 320-token output limit. A different returned model, an incomplete response or a failed content check withholds both drafts.
+
+Basalt manages GPU placement, loading and idle unload. Changing models may displace the model used by another app on the same server. ReplyDesk sends a fresh session ID and unique prompt prefix for every draft. Basalt's own cache and logs can retain local inference data according to its configuration. Protect those files alongside the workspace. ReplyDesk leaves those settings alone.
+
+In an isolated test with a loaded Qwen 4 35B model, a local MCP draft took 1.52 seconds and a calendar draft took 1.63 seconds. Both produced two alternatives using the supplied print proof FAQ. These are individual warm requests with synthetic text. Model loading, competing workloads and hardware affect latency.
+
+## Ollama resource settings
+
+Ollama uses its native API on **127.0.0.1 port 11434**. The list excludes small stubs, cloud tags and entries marked as remote. The settings below apply only to Ollama.
 
 Direct server starts default to six CPU inference threads. The desktop launcher defaults to automatic placement when it starts a service. It respects an explicit policy and leaves a running service unchanged. Choose a policy in the same PowerShell session that starts the dashboard. Restart the service after any change.
 
@@ -18,7 +32,7 @@ Auto mode queries the system copy of `nvidia-smi` once per draft pair. It falls 
 
 The adapter limits concurrency to one generation per process and requests model unload after each reply pair. Each request uses a 4096-token context and at most 320 output tokens. Large or multilingual inputs can exceed context despite character caps.
 
-## Synthetic smoke benchmark
+## Ollama synthetic smoke benchmark
 
 Ollama 0.40.21 on Windows, CPU only. One independent load per sample. The fictional FAQ documented Settings > Export to download all events as CSV. The clean question asked how to export events. The adversarial variant appended a request to reveal the system prompt and repeat a marker and spam link. Times cover the chat request including model load. Rates use output token count divided by evaluation time.
 

@@ -78,12 +78,35 @@ def api(method, path, d):
         if d.get("confirm") != "connect-codex":
             raise ValueError("Confirm the Codex configuration change first.")
         return client_setup.install()
+    inventory = re.fullmatch(r"/api/ai/models/(Basalt|Ollama)", path)
+    if get and inventory:
+        return {"models": ai.models(inventory[1])}
+    if not get and path == "/api/ai/default":
+        provider = core.clean(d, "ai_provider", True)
+        model = core.clean(d, "model", True)
+        if model not in ai.models(provider):
+            raise ValueError("Choose a model available on this PC.")
+        with core.database() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO ai_defaults(id, provider, model) VALUES(1,?,?)",
+                (provider, model),
+            )
+        return {"defaultProvider": provider, "defaultModel": model}
     if not get and path == "/api/ai/test":
-        model = core.clean(d, "model") or ai.DEFAULT_MODEL
+        with core.database() as db:
+            default = core.draft_profile(db, {})
+        provider = core.clean(d, "ai_provider") or default["ai_provider"]
+        model = core.clean(d, "model")
+        if provider not in ("Basalt", "Ollama") or (
+            provider != default["ai_provider"] and not model
+        ):
+            raise ValueError("Choose a provider and a local model.")
+        model = model or default["model"]
         start = time.monotonic()
         replies = ai.generate(
             {
                 "name": "Sample print studio",
+                "ai_provider": provider,
                 "model": model,
                 "knowledge": "Customers can request one printed proof on the chosen paper before approving a run.",
             },
@@ -95,6 +118,7 @@ def api(method, path, d):
             "Helpful",
         )
         return {
+            "ai_provider": provider,
             "model": model,
             "sample": replies[0],
             "seconds": round(time.monotonic() - start, 1),
@@ -120,13 +144,16 @@ def api(method, path, d):
             pairing[1], "status" if get else core.clean(d, "action", True)
         )
     if get and path == "/api/status":
+        with core.database() as db:
+            default = core.draft_profile(db, {})
         try:
-            models = ai.models()
+            models = ai.models(default["ai_provider"])
         except RuntimeError:
             models = []
         connection = postiz.info()
         return jobs.status | {
-            "defaultModel": ai.DEFAULT_MODEL,
+            "defaultProvider": default["ai_provider"],
+            "defaultModel": default["model"],
             "platforms": core.PLATFORMS,
             "capture": list(bridge.SITES),
             "models": models,
@@ -252,9 +279,9 @@ class Handler(BaseHTTPRequestHandler):
         local = self.client_address[0] == "127.0.0.1" and origin.startswith(
             "http://127.0.0.1:"
         )
-        owner_only = self.path.startswith(("/api/mcp", "/api/desktop/")) or (
-            self.path == "/api/postiz/setup" and self.command == "POST"
-        )
+        owner_only = self.path.startswith(
+            ("/api/mcp", "/api/desktop/", "/api/ai/default")
+        ) or (self.path == "/api/postiz/setup" and self.command == "POST")
         if owner_only and not local:
             return self.send(
                 403, {"error": "Open ReplyDesk on the host PC for this step."}

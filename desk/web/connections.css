@@ -214,11 +214,11 @@ main:has(.connections) header {
   flex-grow: 2;
 }
 .model-fields label {
-  max-width: 410px;
-  flex-basis: 230px;
+  min-width: 0;
+  flex: 1 1 150px;
 }
-.model-fields .connection-actions {
-  margin: 0;
+.model-fields label + label {
+  flex: 3 1 300px;
 }
 .connection-body form {
   margin: 16px 0 0;
@@ -325,14 +325,12 @@ main:has(.connections) header {
     flex: 1 1 130px;
   }
   .manual-fields label,
-  .model-fields label {
+  .model-fields label,
+  .model-fields label + label {
     flex-basis: 100%;
   }
   .manual-fields button {
     width: 100%;
-  }
-  .model-fields .connection-actions {
-    margin-top: 4px;
   }
   .center {
     margin: 8vh 14px;

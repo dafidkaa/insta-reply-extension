@@ -133,12 +133,13 @@ def route(method, brand, data):
                 )
 
         available(db)
-    choices = ai.generate(b, item, edits, "Original post")
+        profile = core.draft_profile(db, b)
+    choices = ai.generate(profile, item, edits, "Original post")
     if any(ranking.excluded(text, b["exclusions"]) for text in choices):
         raise ValueError("Drafts withheld due to a brand exclusion.")
     with core.database() as db:
         db.execute("BEGIN IMMEDIATE")
-        if core.read(db, brand) != b:
+        if core.read(db, brand) != b or core.draft_profile(db, b) != profile:
             raise ValueError("Brand changed. Refresh first.")
         model.check_controls(db)
         available(db)

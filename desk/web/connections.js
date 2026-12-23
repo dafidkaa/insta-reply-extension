@@ -1,4 +1,4 @@
-/* No provider reads on arrival except the local Ollama model inventory.
+/* No provider reads on arrival except the selected local model inventories.
    Keep every async result scoped to this brand and this visit. */
 window.Connections = (() => {
   const graphics = {
@@ -55,8 +55,10 @@ window.Connections = (() => {
       sessions = 0,
       expiry;
     const pending = new Set();
+    const inventories = new Map();
     const selected = () => b?.model || service.defaultModel;
-    const localModel = () => service.models.includes(selected());
+    const activeProvider = () =>
+      b?.model ? b.ai_provider || "Ollama" : service.defaultProvider;
     const paired = () =>
       labels().some((a) => service.capture.includes(platformFor(a)));
     const brandName = esc(b?.name);
@@ -135,43 +137,64 @@ window.Connections = (() => {
       <label>Handle or page name<input name="handle" placeholder="@example" required maxlength="250" autocomplete="off"></label>
       <button>Add account</button></div></form>`;
     }
-    function aiView() {
+    function aiView(provider = activeProvider()) {
+      const active = activeProvider();
+      const ready = inventories.get(active)?.includes(selected());
+      const models = inventories.get(provider) || [];
+      const current =
+        provider === active
+          ? selected()
+          : provider === service.defaultProvider
+            ? service.defaultModel
+            : models[0];
       summary(
         "ai",
-        localModel()
-          ? "Ollama · " + selected()
-          : "Write drafts on this PC with Ollama.",
-        localModel()
-          ? "Model installed"
-          : service.models.length
-            ? "Choose a model"
-            : "Check Ollama",
-        localModel(),
+        active + " · " + selected(),
+        ready ? "Model available" : "Check " + active,
+        !!ready,
       );
       const modes = {
         auto: "Automatic GPU or CPU",
         cpu: "CPU only",
         gpu: "GPU enabled",
       };
-      content("ai").innerHTML = service.models.length
-        ? `<p>${modes[service.gpu_mode]} · Local models only. Test with a sample printing question.</p>
-      ${!localModel() ? `<p>${esc(selected())} is unavailable. Choose an installed model below.</p>` : ""}
-      <div class="model-fields">${select("model", "Ollama model", service.models, selected())}
-      <div class="connection-actions">${button("test-ai", "Test AI", true)}${b ? button("save-model", "Save model") : ""}</div></div>`
-        : `<p>Start Ollama on this PC with an installed text model, then refresh.</p>${btn("refresh", "Refresh models")}`;
+      const note =
+        provider === "Basalt"
+          ? "Basalt manages GPU memory. The first reply can take longer while a model loads."
+          : modes[service.gpu_mode] + ".";
+      content("ai").innerHTML = `
+      <p>${b?.model ? "Saved for " + esc(b.name) + ". " : ""}Workspace default · ${esc(service.defaultProvider)} · ${esc(service.defaultModel)}</p>
+      <div class="model-fields">${select("ai_provider", "Local provider", ["Basalt", "Ollama"], provider)}
+      ${models.length ? select("model", provider + " model", models, current) : ""}</div>
+      <p>${models.length ? note + " Test with a sample printing question." : "Start " + esc(provider) + " on this PC with a text model, then refresh."}</p>
+      <div class="connection-actions">
+      ${models.length ? button("test-ai", "Test AI", true) + (b ? button("save-model", "Save model") : "") + (desktop ? button("default-model", "Set workspace default") : "") : ""}
+      ${b?.model ? button("reset-model", "Use workspace default") : ""}
+      ${button("load-models", "Refresh models")}</div>`;
+      lookup("[name=ai_provider]").onchange = () => run("ai", "load-models");
       const picker = lookup("[name=model]");
-      if (picker && !localModel()) {
+      if (!picker) return;
+      if (!models.includes(current)) {
         picker.prepend(new Option("Choose a model", ""));
         picker.value = "";
       }
-      if (picker)
-        picker.onchange = () =>
-          result(
-            "ai",
-            b && picker.value && picker.value !== selected()
+      picker.onchange = () => {
+        const same =
+          provider === service.defaultProvider &&
+          picker.value === service.defaultModel;
+        const workspace = lookup("[data-cmd=default-model]");
+        if (workspace) workspace.hidden = same || !picker.value;
+        const changed = provider !== active || picker.value !== selected();
+        result(
+          "ai",
+          !picker.value
+            ? "The saved model is unavailable. Choose a model."
+            : b && changed
               ? "Save model to use it for " + b.name + "."
               : "",
-          );
+        );
+      };
+      picker.onchange();
     }
     function mcpView() {
       summary(
@@ -320,6 +343,7 @@ window.Connections = (() => {
       panels.forEach((panel) => (panel.inert = true));
       const waiting = {
         "test-ai": "Generating a local sample…",
+        "load-models": "Checking local models…",
         probe: "Starting the local MCP server…",
         install: "Testing the server before connecting…",
         connect: "Checking your key with Postiz…",
@@ -328,8 +352,11 @@ window.Connections = (() => {
       result(key, waiting[command] || "");
       try {
         let reply;
-        if (key === "ai" && !lookup("[name=model]")?.value)
-          throw Error("Choose a model first.");
+        const settings = () => {
+          const model = lookup("[name=model]")?.value;
+          if (!model) throw Error("Choose a model first.");
+          return { ai_provider: lookup("[name=ai_provider]").value, model };
+        };
         switch (command) {
           case "to-social":
             return expand("social", true);
@@ -364,13 +391,24 @@ window.Connections = (() => {
             result(key, form ? "Manual account added." : "Account removed.");
             break;
           }
+          case "load-models": {
+            const provider = lookup("[name=ai_provider]").value;
+            inventories.delete(provider);
+            try {
+              reply = await request("ai/models/" + provider);
+              inventories.set(provider, reply.models);
+            } finally {
+              aiView(provider);
+            }
+            break;
+          }
           case "test-ai":
-            reply = await request("ai/test", {
-              model: lookup("[name=model]").value,
-            });
+            reply = await request("ai/test", settings());
             result(
               key,
-              reply.model +
+              reply.ai_provider +
+                " · " +
+                reply.model +
                 " replied in " +
                 reply.seconds +
                 "s. “" +
@@ -378,13 +416,45 @@ window.Connections = (() => {
                 "”",
             );
             break;
+          case "default-model": {
+            const choice = settings();
+            if (
+              b &&
+              !confirm(
+                "Use " +
+                  choice.ai_provider +
+                  " · " +
+                  choice.model +
+                  " for all brands without a saved model? Brands with a saved model keep it.",
+              )
+            )
+              return;
+            Object.assign(service, await request("ai/default", choice));
+            aiView();
+            result(
+              key,
+              "Workspace default saved." +
+                (b?.model ? " " + b.name + " still uses its saved model." : ""),
+            );
+            break;
+          }
+          case "reset-model":
           case "save-model":
-            reply = await request(brandPath, {
-              model: lookup("[name=model]").value,
-            });
+            reply = await request(
+              brandPath,
+              command === "reset-model"
+                ? { model: "", ai_provider: "" }
+                : settings(),
+            );
+            b.ai_provider = reply.ai_provider;
             b.model = reply.model;
             aiView();
-            result(key, "Saved " + b.model + " for " + b.name + ".");
+            result(
+              key,
+              b.model
+                ? "Saved " + b.model + " for " + b.name + "."
+                : b.name + " now uses the workspace default.",
+            );
             break;
           case "install":
             if (
@@ -582,6 +652,7 @@ window.Connections = (() => {
         ]);
       if (!host.isConnected) return;
       service = status;
+      inventories.set(service.defaultProvider, service.models);
       postiz = credentials;
       mcp = info;
       directory = paths;
@@ -589,6 +660,7 @@ window.Connections = (() => {
       sessions = extension.sessions;
       redraw();
       aiView();
+      if (!inventories.has(activeProvider())) await run("ai", "load-models");
       mcpView();
       lookup(".connections").setAttribute("aria-busy", "false");
       lookup("#background").textContent =

@@ -56,7 +56,7 @@ These tests use temporary Codex configuration files, a fixture dashboard and a s
 | `save_brand` | Create using `profile.name` or pass a specific `brand_id` to update only supplied profile fields. Account labels are plain text. The optional default goal is Audience, Sales or Support. Model and background service settings are unavailable. |
 | `add_opportunity` | Store a supplied platform, conversation text and optional HTTPS link locally. No fetch. |
 | `search_opportunities` | Search stored conversations by platform, text or topic. Return up to 50 ranked snippets, excluding archived and blocked records. |
-| `generate_draft` | Use the selected brand and item to store two local alternatives. Regenerating replaces an unapproved draft. |
+| `generate_draft` | Store two alternatives using the brand's [Basalt or Ollama model](AI.md) or the workspace default. Regenerating replaces an unapproved draft. |
 | `analytics` | Read recorded metrics, topic and platform breakdowns and a rolling daily overview. |
 | `daily_queue` | Read one brand's prioritized New and Draft items, with score explanations. The default limit is 10 and maximum is 50. |
 | `learning_insights` | Read the brand's feedback totals, ranking adjustments and current style guidance. |

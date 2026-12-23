@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased on codex/multibrand
 
+- Added local Basalt drafting, a persistent workspace AI default and per-brand provider choices for replies and planned posts. Existing saved Ollama models keep their provider.
+
 - Added a searchable user guide with copyable Codex prompts, an optional ReplyDesk skill and a local MCP diagnostic.
 
 - Added the Today review queue, account goals, duplicate approval protection, related conversations, lead suggestions and weekly original post drafts.

@@ -93,6 +93,16 @@ def check(p):
     assert p.url == http.origin + "/"
     assert p.evaluate("sessionStorage.keyValue") != server.TOKEN
     shot("welcome")
+    click("Connections")
+    panel("ai")
+    p.get_by_label("Local provider").select_option("Basalt")
+    assert p.get_by_label("Basalt model").input_value() == "sample-basalt"
+    click("Test AI")
+    wait("Basalt · sample-basalt replied")
+    click("Set workspace default")
+    wait("Workspace default saved")
+    shot("basalt")
+    click("Get started")
     click("Create brand")
     p.get_by_label("Brand name").fill("Cedar Studio")
     p.locator("#new button.primary").click()
@@ -100,8 +110,10 @@ def check(p):
     shot("connections")
     assert not FixturePostiz.calls
     panel("ai")
+    assert p.get_by_label("Basalt model").input_value() == "sample-basalt"
     click("Test AI")
     wait("Check a printed proof")
+    p.get_by_label("Local provider").select_option("Ollama")
     p.get_by_label("Ollama model").select_option("sample:2b")
     click("Save model")
     wait("Saved sample:2b for Cedar Studio")
@@ -201,8 +213,19 @@ def check(p):
     p.locator("#new button.primary").click()
     wait("Choose what to use with Second")
     assert "@cedar" not in p.locator("article").inner_text()
+    panel("ai")
+    assert p.get_by_label("Basalt model").input_value() == "sample-basalt"
+    p.get_by_label("Basalt model").select_option("another-local-language-model-basalt")
+    click("Save model")
+    wait("Saved another-local-language-model-basalt for Second")
+    shot("phone-basalt")
     p.locator("#brand").select_option(label="Cedar Studio")
     wait("Choose what to use with Cedar Studio")
+    panel("ai")
+    assert p.get_by_label("Ollama model").input_value() == "sample:2b"
+    click("Use workspace default")
+    wait("Cedar Studio now uses the workspace default")
+    assert p.get_by_label("Basalt model").input_value() == "sample-basalt"
     panel("social")
     p.once("dialog", lambda d: d.accept())
     click("Unlink")
@@ -233,7 +256,15 @@ with (
         },
     ),
     patch.object(postiz, "HTTPConnection", FixturePostiz),
-    patch.object(server.ai, "models", return_value=["qwen3.5:9b", "sample:2b"]),
+    patch.object(
+        server.ai,
+        "models",
+        side_effect=lambda provider: (
+            ["sample-basalt", "another-local-language-model-basalt"]
+            if provider == "Basalt"
+            else ["qwen3.5:9b", "sample:2b"]
+        ),
+    ),
     patch.object(
         server.ai,
         "generate",

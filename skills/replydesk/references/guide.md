@@ -6,13 +6,21 @@ Review conversations from multiple brands, prepare replies with local AI and dec
 
 1. Open the **Open ReplyDesk** shortcut on the PC running ReplyDesk. It starts the service if necessary and signs you in. For a fresh install, run **python desk/desktop.py** from the project folder.
 2. Select **Create brand**. Enter a name, or open **Start from a website or pasted text**. Check any suggested facts before saving. For another brand later, use the plus button beside the brand selector.
-3. In **Connections → Local AI**, select your installed Ollama model. Choose **Test AI** for a sample, then **Save model**. You can also write replies by hand.
+3. In **Connections → Local AI**, check the provider and model. Choose **Test AI** to try a sample. If the workspace default works for you, you're ready to draft.
 4. Choose **Go to inbox → Add conversation**. Pick a platform and paste a question you have permission to use. Try “How can I check the colors of a poster before printing 100 copies?” for a print business. Choose **Add to inbox**.
 5. Open **Today**. Check the brand and account, select **Draft with AI**, compare the two versions and edit the answer. **Save draft** keeps it for later. **Approve & next** saves an approval locally. Nothing is sent.
 
 **Try this in Codex** if you prefer to set up your first brand by chatting.
 
 > $replydesk List my brands. If I have none, ask for my brand name, what I sell, who I help and how I want to sound. Show me the suggested profile before saving it.
+
+### Choose your local AI
+
+Open **Connections → Local AI** on the host PC, even before creating a brand. Select **Basalt** or **Ollama**, choose a model and click **Test AI**. The test uses a fictional print studio. It shows a reply and elapsed time without saving a conversation.
+
+**Set workspace default** applies your choice to new brands and any brand without its own saved model. For one brand, select **Save model** instead. **Use workspace default** clears a brand's override. The same choice powers Codex draft requests, Today, calendar posts and optional background drafts.
+
+Keep the selected local service running. Basalt can load a model when first used, so the first reply can take longer. If the service is offline, ReplyDesk leaves your draft alone. You can always write by hand.
 
 ## Control with Codex
 
@@ -102,6 +110,6 @@ Select **Brand profile** to enter products, audience, tone, examples, languages 
 
 **Codex cannot see ReplyDesk.** Open **Connections → AI assistants (MCP) → Test MCP**. Use **Connect Codex** if setup is missing. Open a new local Codex chat, then restart Codex if needed. The test checks the bridge. Your current chat may have loaded an earlier set of tools.
 
-**No results or drafts.** Check the selected brand and filters, saved search status and exclusions. If local AI is unavailable, confirm Ollama is running and select an installed model under Connections. You can still add conversations and edit drafts manually.
+**No results or drafts.** Check the selected brand and filters, saved search status and exclusions. If local AI is unavailable, check Basalt on port 17864 or Ollama on port 11434 on this PC. Choose **Connections → Local AI → Refresh models**, then **Test AI**. The provider will only change when you choose it.
 
 **Using ChatGPT on the web.** A local Codex connection applies on this computer. ChatGPT in a browser needs a separate supported remote connection. Keep the local dashboard and workspace key private.

@@ -84,6 +84,7 @@ class Connections(unittest.TestCase):
                 ("mcp", None),
                 ("mcp/probe", {}),
                 ("mcp/install", {"confirm": "connect-codex"}),
+                ("ai/default", {"ai_provider": "Basalt", "model": "sample"}),
                 ("postiz/setup", {"action": "connect"}),
                 ("desktop/links", None),
                 ("desktop/session", {}),
@@ -162,6 +163,79 @@ class Connections(unittest.TestCase):
             self.assertEqual(data["sample"], "Example")
             self.assertNotIn("do not use", str(generate.call_args))
             self.assertEqual(generate.call_args.args[2], [])
+
+    @patch.object(server.ai, "models", return_value=["sample"])
+    @patch.object(server.ai, "generate", return_value=["First", "Second"])
+    def test_workspace_default_and_brand_override(self, generate, models):
+        self.assertEqual(self.call("status")[1]["defaultProvider"], "Ollama")
+        self.assertEqual(self.call("ai/models/Basalt"), (200, {"models": ["sample"]}))
+        models.assert_called_with("Basalt")
+        self.assertEqual(self.call("ai/models/proxy")[0], 400)
+        default = {"ai_provider": "Basalt", "model": "sample"}
+        self.assertEqual(self.call("ai/default", default, key="")[0], 401)
+        self.assertEqual(
+            self.call("ai/default", default | {"model": "missing"})[0], 400
+        )
+        self.assertEqual(self.call("ai/default", default)[0], 200)
+        core.setup()
+        status = self.call("status")[1]
+        self.assertEqual(
+            (status["defaultProvider"], status["defaultModel"]), ("Basalt", "sample")
+        )
+        models.assert_called_with("Basalt")
+        self.assertEqual(self.call("ai/test", {})[1]["ai_provider"], "Basalt")
+        self.assertEqual(self.call("brands")[1], [])
+        first = "brands/" + self.call("brands", {"name": "First"})[1]["id"]
+        second = (
+            "brands/"
+            + self.call("brands", {"name": "Second", "model": "existing"})[1]["id"]
+        )
+
+        def draft(path, provider, name):
+            item = self.call(
+                path + "/items", {"platform": "Other", "text": "Can you help?"}
+            )[1]
+            self.assertEqual(
+                self.call(path + "/items/" + item["id"] + "/generate", {})[0], 200
+            )
+            profile = generate.call_args.args[0]
+            self.assertEqual(
+                (profile["ai_provider"], profile["model"]), (provider, name)
+            )
+
+        draft(first, "Basalt", "sample")
+        draft(second, "Ollama", "existing")
+        self.assertEqual(
+            self.call(second, {"ai_provider": "remote", "model": "other"})[0], 400
+        )
+        self.assertEqual(self.call(second, default)[0], 200)
+        self.assertEqual(
+            self.call("ai/default", default | {"ai_provider": "Ollama"})[0], 200
+        )
+        draft(second, "Basalt", "sample")
+        self.assertEqual(self.call(second, {"model": ""})[0], 200)
+        draft(second, "Ollama", "sample")
+
+    def test_default_changed_while_drafting(self):
+        brand = "brands/" + self.call("brands", {"name": "One"})[1]["id"]
+        item = self.call(brand + "/items", {"platform": "Other", "text": "Question"})[1]
+        path = brand + "/items/" + item["id"]
+
+        def change(*args):
+            with patch.object(server.ai, "models", return_value=["sample"]):
+                self.assertEqual(
+                    self.call(
+                        "ai/default", {"ai_provider": "Basalt", "model": "sample"}
+                    )[0],
+                    200,
+                )
+            return ["First", "Second"]
+
+        with patch.object(server.ai, "generate", side_effect=change):
+            status, response = self.call(path + "/generate", {})
+        self.assertEqual(status, 400)
+        self.assertIn("changed", response["error"])
+        self.assertEqual(self.call(path)[1]["stage"], "New")
 
     def test_account_scope(self):
         a, b = (self.call("brands", {"name": name})[1]["id"] for name in ("One", "Two"))

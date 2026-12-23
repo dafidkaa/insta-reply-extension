@@ -20,6 +20,8 @@ Use the `replydesk` MCP tools. Locate them by server name if deferred. Do not su
 
 ## Limits and connection checks
 
+Drafts use the brand's saved Basalt or Ollama model, or the workspace default. The dashboard's **Connections → Local AI** lets the owner refresh models, run **Test AI** on fictional text and change the default or one brand's model. The MCP connection itself does not change providers. If drafting fails, check that the selected service is running locally (Basalt on 17864, Ollama on 11434). Never route private drafts to a different service as a fallback.
+
 The dashboard handles feedback, learning controls, website extraction, channel links, saved searches, approvals, Postiz exports and manual publication records. The MCP connection has no publishing or paid-search tool. Do not initiate spending, live account access, messaging or publishing without the user's explicit authorization. Never ask for a workspace key or provider credential in chat.
 
 If tools are missing, check that ReplyDesk is running on the same computer. Use the **Open ReplyDesk** shortcut to start or reopen it. The dashboard's **Connections → AI assistants (MCP) → Test MCP** checks the local bridge. **Connect Codex** registers it when needed. Open a new local Codex chat after setup and restart Codex if discovery is stale.

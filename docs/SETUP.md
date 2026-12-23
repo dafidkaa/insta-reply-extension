@@ -22,7 +22,7 @@ Use **Give feedback** and **Approve & next** in Today. Check [learning](LEARNING
 | --- | --- |
 | Social accounts | Add a platform and handle for manual tracking, or import a channel from Postiz. Manual labels do not sign in or sync messages. |
 | [Postiz](POSTIZ.md) | Choose **Open Postiz settings**, paste the API key and choose **Connect Postiz**. Use **Add to brand** for the selected channel. Text draft export requires a separate opt-in and confirmation. |
-| [Local AI](AI.md) | Choose an installed Ollama text model. **Test AI** generates a sample on this computer without using your brand data. **Save model** applies your choice to this brand. |
+| [Local AI](AI.md) | Choose Basalt or Ollama and a local text model. **Test AI** generates a fictional sample. **Set workspace default** applies to all brands without a saved model. **Save model** applies only to the current brand. |
 | [AI assistants (MCP)](MCP.md) | **Test MCP** checks the server and authentication. **Connect Codex** asks before editing local settings. Restart Codex to load it. Other local clients can use the generated JSON or TOML. |
 | [Browser extension](BRIDGE.md) | Add an account, load the unpacked extension, then copy and paste a one-time pairing code into its ReplyDesk window. The original popup retains separate provider settings. |
 
@@ -39,7 +39,7 @@ You can also run `python desk/server.py` in the foreground and open [the dashboa
 - Optional Windows autostart uses `./desk/startup.ps1` from PowerShell. It registers a user logon task with five retries two minutes apart. It needs pythonw.exe and permission to register a task. It takes effect at the next login. Unregister with `./desk/startup.ps1 -Remove`. The script does not add LAN access.
 - SQLite backups are created on the first hourly pass each local calendar day, including startup, and retain 14 snapshots. The first snapshot may be empty. Copy the backups folder to protected independent storage. To restore, stop the listener, preserve the current database and sidecars in a separate folder, copy a verified dated snapshot to desk.sqlite, then restart. Logs rotate at 500 KB. To rotate the access key, stop the service and move access.txt to a protected location before restart. Sign back in on each device.
 - Use the [Windows mobile preflight](MOBILE.md) before enabling a second listener. Optional phone access requires a private IPv4 address on the PC and a TLS certificate trusted by the phone with that IP in its subject alternative names. Place the PEM chain and restricted private key in the data directory as cert.pem and key.pem. After stopping the default instance, run for example `python desk/server.py --lan 192.168.1.20` with your own address. Use `https://192.168.1.20:8766/` from the phone and enter the workspace key. Limit firewall access to trusted devices, never forward this port and never bypass certificate warnings. Use a browser without third-party extensions. The script does not create certificates, change trust stores or open firewall ports.
-- Check that Ollama itself is restricted to trusted callers. Dashboard authentication does not secure an independently running inference server.
+- Keep Basalt and Ollama restricted to trusted callers. Dashboard authentication does not secure a separate inference server.
 
 ## REST contract
 
@@ -47,7 +47,7 @@ Use the exact base `http://127.0.0.1:8765/api`, header `Authorization: Bearer <w
 
 | Method and path | Behavior |
 | --- | --- |
-| GET /status | Worker state, latest backup date, installed local models and flags |
+| GET /status | Worker state, latest backup date, `defaultProvider`, `defaultModel`, the default provider's `models` and Ollama GPU policy flags |
 | GET /today | Combined owner review queue, alternate brand matches and listening health |
 | POST /onboarding | Supply `url` or `text` for editable suggestions only |
 | GET /brands/{b}/review | One brand's open queue |
@@ -56,7 +56,9 @@ Use the exact base `http://127.0.0.1:8765/api`, header `Authorization: Bearer <w
 | GET or POST /brands/{b}/listening | Read saved searches or use the actions in [public listening](LISTENING.md) |
 | GET /brands/{b}/listening/health | Local summary of this brand's search status |
 | GET or POST /brands/{b}/plan | Read ideas or send `action` set to draft with `brief`, `date`, `platform` and optional `account` for a dated local post |
-| POST /ai/test | Generate a fixed synthetic example with the specified local `model` or the default. Returns a sample and elapsed seconds |
+| GET /ai/models/{provider} | List local text models for `Basalt` or `Ollama` |
+| POST /ai/test | Generate a fixed synthetic example with `ai_provider` and `model` or the workspace default. Returns provider, model, sample and elapsed seconds |
+| POST /ai/default | Desktop only. Validate and save the workspace `ai_provider` and `model` against the local inventory |
 | GET /mcp | Desktop only. Read registration status and local client JSON and TOML |
 | POST /mcp/probe | Desktop only. Verify the pinned server, tools and health resource |
 | POST /mcp/install | Desktop only. Requires `confirm` set to `connect-codex`. Test and register this local server |
@@ -75,7 +77,7 @@ Use the exact base `http://127.0.0.1:8765/api`, header `Authorization: Bearer <w
 | POST /brands/{b}/items/{i} | Update draft, stage, account, lead, notes, date (YYYY-MM-DD) and numeric outcomes |
 | POST /brands/{b}/items/{i}/generate | Generate two alternatives and persist the first as Draft. Optional mode string |
 
-Brand strings are name, description, website, products, audience, style, examples, knowledge, keywords, competitors, creators, languages, cta, exclusions, accounts, feeds and model. The recurring flag is boolean. Stages are New, Draft, Approved, Published and Archived. Lead states are Unqualified, Lead, Contacted, Won and Lost. Nonnegative outcomes are engagement, responses, visits, conversions, revenue, ai_cost and api_cost. Money is in USD.
+Brand strings are name, description, website, products, audience, style, examples, knowledge, keywords, competitors, creators, languages, cta, exclusions, accounts, feeds, ai_provider and model. Save `ai_provider` and `model` together for a brand override. Set `model` to an empty string to resume using the workspace default. The recurring flag is boolean. Stages are New, Draft, Approved, Published and Archived. Lead states are Unqualified, Lead, Contacted, Won and Lost. Nonnegative outcomes are engagement, responses, visits, conversions, revenue, ai_cost and api_cost. Money is in USD.
 
 The item edit and generate routes accept an optional integer `revision` for stale-write detection. Use 0 for older records without that field. GET `/brands/{b}/extension` lists the active connection count. POST with action issue or revoke to create a pairing code or invalidate all grants for the brand. [Discovery](DISCOVERY.md), [CSV attribution](OUTCOMES.md) and [Postiz](POSTIZ.md) describe their additional operations.
 

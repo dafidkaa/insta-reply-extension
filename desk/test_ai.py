@@ -13,6 +13,111 @@ def answer(replies):
 
 
 class DraftTest(unittest.TestCase):
+    @patch.object(ai, "HTTPConnection")
+    def test_basalt_local_structured_generation(self, connection):
+        names = [
+            {"id": "local-a", "owned_by": "basalt"},
+            {"id": "local-b", "owned_by": "basalt", "status": {"value": "loaded"}},
+            {"id": "proxy", "owned_by": "other"},
+            {
+                "id": "remote",
+                "owned_by": "basalt",
+                "remote_host": "https://example.org",
+            },
+            {"id": "https://example.org", "owned_by": "basalt"},
+            {"id": "cloud:tag", "owned_by": "basalt"},
+            {
+                "id": "visual",
+                "owned_by": "basalt",
+                "architecture": {"output_modalities": ["image"]},
+            },
+            None,
+        ]
+        models = json.dumps({"data": names}).encode()
+        replies = ["Ask for a proof.", "Compare a test print in daylight."]
+        result = {
+            "model": "local-b",
+            "choices": [answer(replies) | {"finish_reason": "stop"}],
+        }
+        conn = connection.return_value
+        response = conn.getresponse.return_value
+        response.status = 200
+        response.read.side_effect = [models, models, json.dumps(result).encode()]
+        self.assertEqual(ai.models("Basalt"), ["local-b", "local-a"])
+        brand = {
+            "ai_provider": "Basalt",
+            "model": "local-b",
+            "accounts": "private-account",
+        }
+        with patch.object(ai, "_gpu_available") as gpu:
+            self.assertEqual(
+                ai.generate(brand, {"text": "Check colors?"}, [], "Support"), replies
+            )
+            gpu.assert_not_called()
+        self.assertTrue(
+            all(c.args == ("127.0.0.1", 17864) for c in connection.call_args_list)
+        )
+        self.assertEqual(
+            [c.args[:2] for c in conn.request.call_args_list],
+            [
+                ("GET", "/v1/models"),
+                ("GET", "/v1/models"),
+                ("POST", "/v1/chat/completions"),
+            ],
+        )
+        body = json.loads(conn.request.call_args.args[2])
+        self.assertEqual(body["model"], "local-b")
+        self.assertIn(body["session_id"], body["messages"][0]["content"])
+        self.assertEqual(body["response_format"]["json_schema"]["schema"], ai._SCHEMA)
+        self.assertEqual([m["role"] for m in body["messages"]], ["system", "user"])
+        self.assertNotIn("private-account", str(body))
+        self.assertFalse(body["stream"])
+        self.assertFalse(body["enable_thinking"])
+        self.assertNotIn("options", body)
+        self.assertNotIn("keep_alive", body)
+
+    @patch.object(ai, "HTTPConnection")
+    def test_basalt_error_never_switches_providers(self, connection):
+        conn = connection.return_value
+        conn.getresponse.return_value.status = 302
+        with self.assertRaisesRegex(RuntimeError, "Basalt returned HTTP 302"):
+            ai.generate(
+                {"ai_provider": "Basalt", "model": "local"},
+                {"text": "Hi"},
+                [],
+                "Support",
+            )
+        with self.assertRaises(ValueError):
+            ai.models("https://example.org")
+        connection.assert_called_once_with("127.0.0.1", 17864, timeout=4)
+        self.assertEqual(conn.request.call_args.args[:2], ("GET", "/v1/models"))
+        conn.close.assert_called_once()
+
+    @patch.object(ai, "_request")
+    def test_basalt_rejects_bad_models_and_responses(self, call):
+        inventory = {"data": [{"id": "local", "owned_by": "basalt"}]}
+        brand = {"ai_provider": "Basalt", "model": "local"}
+        item = {"text": "Check colors?"}
+        call.return_value = inventory
+        with self.assertRaisesRegex(ValueError, "Basalt"):
+            ai.generate(brand | {"model": "missing"}, item, [], "Support")
+        call.assert_called_once_with("models", provider="Basalt")
+        choice = answer(["First", "Second"]) | {"finish_reason": "stop"}
+        for result in [
+            {"model": "other", "choices": [choice]},
+            {"model": "local", "choices": [choice | {"finish_reason": "length"}]},
+            {"model": "local", "choices": [choice | answer(["Same", "Same"])]},
+            {
+                "model": "local",
+                "choices": [choice | answer(["Visit https://example.org", "Second"])],
+            },
+            {"model": "local", "choices": [None]},
+            {"model": "local", "choices": []},
+        ]:
+            call.side_effect = [inventory, result]
+            with self.assertRaisesRegex(ValueError, "withheld"):
+                ai.generate(brand, item, [], "Support")
+
     @patch.object(ai, "_request")
     def test_local_only(self, call):
         call.return_value = {

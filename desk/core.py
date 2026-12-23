@@ -38,6 +38,7 @@ FIELDS = [
     "exclusions",
     "accounts",
     "feeds",
+    "ai_provider",
     "model",
 ]
 METRICS = [
@@ -89,6 +90,10 @@ def setup():
     with database() as db:
         db.executescript("""
         CREATE TABLE IF NOT EXISTS brands(id TEXT PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS ai_defaults(
+            id INTEGER PRIMARY KEY CHECK(id=1),
+            provider TEXT NOT NULL CHECK(provider IN ('Basalt','Ollama')),
+            model TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS items(
             brand TEXT REFERENCES brands(id), id TEXT, data TEXT NOT NULL,
             PRIMARY KEY(brand,id));
@@ -158,9 +163,26 @@ def brands(db):
     ]
 
 
+def draft_profile(db, brand):
+    """Resolve the default only for brands without their own saved model."""
+    import ai
+
+    if brand.get("model"):
+        # Older profiles with an explicit model were always Ollama.
+        return brand | {"ai_provider": brand.get("ai_provider") or "Ollama"}
+    provider, model = db.execute(
+        "SELECT provider,model FROM ai_defaults WHERE id=1"
+    ).fetchone() or ("Ollama", ai.DEFAULT_MODEL)
+    return brand | {"ai_provider": provider, "model": model}
+
+
 def save_brand(db, body, key=None):
     old = read(db, key) if key else {}
     b = {f: clean(old | body, f, f == "name") for f in FIELDS}
+    if b["ai_provider"] not in ("", "Basalt", "Ollama"):
+        raise ValueError("Choose Basalt or Ollama.")
+    if not b["model"]:
+        b["ai_provider"] = ""
     b.update(campaigns.settings(b, old | body))
     feeds.sources(b["feeds"])
     b.update(
@@ -363,12 +385,17 @@ def generate_reply(brand, key, mode, expected=None, revision=None):
         scored["guidance"] = model.guidance()
         edits = learning.select(samples, scored)
         scored["learning"] = learning.summary(samples)
-    choices = ai.generate(b, scored, edits, mode)
+        profile = draft_profile(db, b)
+    choices = ai.generate(profile, scored, edits, mode)
     if any(ranking.excluded(text, b["exclusions"]) for text in choices):
         raise ValueError("Drafts withheld due to a brand exclusion.")
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
-        if read(db, brand) != b or read(db, brand, key) != i:
+        if (
+            read(db, brand) != b
+            or read(db, brand, key) != i
+            or draft_profile(db, b) != profile
+        ):
             raise ValueError("Record changed. Refresh first.")
         model.check_controls(db)
         i.update(alternatives=choices, draft=choices[0], stage="Draft")
