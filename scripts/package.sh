@@ -16,32 +16,9 @@ echo "📦 Packaging InstaReply AI v${VERSION} for Chrome Web Store..."
 # Remove previous zip if exists
 rm -f "$OUTPUT"
 
-# Create clean ZIP excluding dev, test, and git files
-zip -r "$OUTPUT" . \
-  -x ".git/*" \
-  -x ".github/*" \
-  -x ".gitignore" \
-  -x "node_modules/*" \
-  -x ".env*" \
-  -x "*.map" \
-  -x "test/*" \
-  -x "scripts/*" \
-  -x "package.json" \
-  -x "package-lock.json" \
-  -x "CHROMEWEBSTORE.md" \
-  -x "README.md" \
-  -x "PRIVACY.md" \
-  -x "CONTRIBUTING.md" \
-  -x "CHANGELOG.md" \
-  -x "SECURITY.md" \
-  -x "LICENSE.md" \
-  -x "promo/*" \
-  -x "dist/*" \
-  -x ".DS_Store" \
-  -x "*/.DS_Store" \
-  -x "Thumbs.db" \
-  -x "_metadata/*" \
-  -x "*.zip"
+# Only ship runtime assets and the license. The local companion is separate.
+zip -r "$OUTPUT" manifest.json background content popup icons _locales LICENSE \
+  -x "*/.DS_Store" "*/Thumbs.db" "*.map"
 
 echo ""
 echo "✅ Package created successfully: $OUTPUT ($(du -h "$OUTPUT" | cut -f1))"

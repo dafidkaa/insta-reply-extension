@@ -35,6 +35,35 @@ const DEFAULT_CONFIG = {
 
 const SENSITIVE_CONFIG_KEYS = ['geminiApiKey', 'groqApiKey', 'openrouterApiKey', 'customOpenAiKey'];
 
+// Only this extension's own local inference traffic may use the Origin workaround.
+// Session rules allow the browser-assigned extension ID to vary across unpacked installs.
+if (typeof chrome !== 'undefined') {
+  chrome.storage?.local?.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })
+    .catch(() => console.warn('[InstaReply AI] Could not restrict local storage'));
+  chrome.declarativeNetRequest?.updateSessionRules({
+    removeRuleIds: [1],
+    addRules: [{
+      id: 1,
+      action: { type: 'modifyHeaders', requestHeaders: [{ header: 'origin', operation: 'remove' }] },
+      condition: {
+        initiatorDomains: [chrome.runtime.id],
+        regexFilter: '^http://(localhost|127[.]0[.]0[.]1):[0-9]+/(v1/(models|chat/completions)|api/(tags|show|chat))$',
+        resourceTypes: ['xmlhttprequest']
+      }
+    }]
+  }).catch(() => console.warn('[InstaReply AI] Local inference compatibility rule unavailable'));
+}
+
+function excludedPage(url) {
+  try {
+    const { hostname, port } = new URL(url);
+    return hostname === 'news.ycombinator.com' ||
+      (port === '8765' && ['localhost', '127.0.0.1'].includes(hostname));
+  } catch {
+    return true;
+  }
+}
+
 async function getEffectiveConfig() {
   if (typeof chrome === 'undefined' || !chrome.storage) {
     return { ...DEFAULT_CONFIG };
@@ -219,7 +248,8 @@ registerContextMenus();
 
 if (typeof chrome !== 'undefined' && chrome.contextMenus?.onClicked) {
   chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-    if (!tab?.id) return;
+    if (!tab?.id || excludedPage(info.pageUrl || tab.url) ||
+        (info.frameUrl && excludedPage(info.frameUrl))) return;
     const menuId = String(info.menuItemId || '');
     const isTonePick = menuId.startsWith('instareply-tone-');
     const selectedTone = isTonePick ? menuId.replace('instareply-tone-', '') : null;
@@ -386,8 +416,19 @@ if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
 
     (async () => {
       try {
+        const isPopup = sender.url?.split(/[?#]/, 1)[0] === chrome.runtime.getURL('popup/popup.html');
+        if (!isPopup && (excludedPage(sender.url) || ![
+          'GET_CONFIG', 'OPEN_SIDE_PANEL_FOR_REPLY', 'UPDATE_ACTIVE_REPLY_CONTEXT', 'GENERATE_REPLY'
+        ].includes(request.action))) {
+          sendResponse({ success: false, error: 'Unavailable in content scripts.' });
+          return;
+        }
         if (request.action === 'GET_CONFIG') {
-          sendResponse(await getEffectiveConfig());
+          const config = await getEffectiveConfig();
+          if (!isPopup) {
+            for (const key of SENSITIVE_CONFIG_KEYS) delete config[key];
+          }
+          sendResponse(config);
           return;
         }
 

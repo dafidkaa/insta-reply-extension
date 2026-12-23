@@ -31,15 +31,6 @@
   "side_panel": {
     "default_path": "popup/popup.html"
   },
-  "declarative_net_request": {
-    "rule_resources": [
-      {
-        "id": "ruleset_1",
-        "enabled": true,
-        "path": "rules/rules.json"
-      }
-    ]
-  },
   "host_permissions": [
     "https://*.instagram.com/*",
     "https://generativelanguage.googleapis.com/*",
@@ -73,7 +64,13 @@
         "content/page-bridge.js"
       ],
       "world": "MAIN",
-      "run_at": "document_start"
+      "run_at": "document_start",
+      "exclude_globs": [
+        "*://127.0.0.1:8765/*",
+        "*://localhost:8765/*",
+        "*://news.ycombinator.com/*",
+        "*://news.ycombinator.com:*/*"
+      ]
     },
     {
       "matches": [
@@ -93,7 +90,6 @@
         "https://mail.google.com/*",
         "https://outlook.live.com/*",
         "https://outlook.office.com/*",
-        "https://news.ycombinator.com/*",
         "https://*.producthunt.com/*",
         "https://*.substack.com/*",
         "https://*/*",
@@ -121,34 +117,23 @@
       "css": [
         "content/content.css"
       ],
-      "run_at": "document_idle"
+      "run_at": "document_idle",
+      "exclude_globs": [
+        "*://127.0.0.1:8765/*",
+        "*://localhost:8765/*",
+        "*://news.ycombinator.com/*",
+        "*://news.ycombinator.com:*/*"
+      ]
     }
   ],
   "web_accessible_resources": [
     {
       "resources": [
-        "icons/icon16.png",
-        "icons/icon48.png",
-        "icons/icon128.png",
         "content/page-bridge.js"
       ],
       "matches": [
-        "https://*.instagram.com/*",
-        "https://*.threads.net/*",
-        "https://*.threads.com/*",
-        "https://*.x.com/*",
-        "https://*.twitter.com/*",
-        "https://*.linkedin.com/*",
-        "https://*.facebook.com/*",
-        "https://*.meta.com/*",
-        "https://github.com/*",
-        "https://*.github.com/*",
-        "https://play.google.com/*",
-        "https://*.youtube.com/*",
         "https://*/*",
-        "http://*/*",
-        "http://localhost:*/*",
-        "http://127.0.0.1:*/*"
+        "http://*/*"
       ]
     }
   ]

@@ -159,6 +159,37 @@ async function main() {
     assert.ok(popupJs.includes('chrome.runtime?.getManifest'), 'popup.js must dynamically resolve version from manifest');
   });
 
+  await runAsyncTest('Isolation', 'Protect local dashboard, restricted sites and provider keys', async () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'manifest.json'), 'utf8'));
+    for (const script of manifest.content_scripts) {
+      for (const host of ['127.0.0.1:8765', 'localhost:8765', 'news.ycombinator.com']) {
+        assert.ok(script.exclude_globs.includes('*://' + host + '/*'));
+      }
+    }
+    assert.ok(!manifest.declarative_net_request);
+    const popup = 'chrome-extension://fixture/popup/popup.html';
+    let handler, rule;
+    const chrome = {
+      runtime: { id: 'fixture', getURL: () => popup, onMessage: { addListener: listener => { handler = listener; } } },
+      declarativeNetRequest: { updateSessionRules: async options => { rule = options.addRules[0]; } },
+      storage: {
+        sync: { get: async defaults => defaults },
+        local: { get: async () => ({ groqApiKey: 'fixture-key' }) }
+      }
+    };
+    require('vm').runInNewContext(fs.readFileSync(path.join(ROOT_DIR, 'background/service-worker.js'), 'utf8'), { chrome, URL });
+    assert.deepStrictEqual([...rule.condition.initiatorDomains], ['fixture']);
+    const filter = new RegExp(rule.condition.regexFilter);
+    assert.ok(filter.test('http://127.0.0.1:11434/api/chat'));
+    assert.ok(!filter.test('http://localhost:8765/api/brands'));
+    const send = (url, action = 'GET_CONFIG') => new Promise(resolve => handler({ action }, { url }, resolve));
+    assert.strictEqual((await send(popup)).groqApiKey, 'fixture-key');
+    assert.strictEqual((await send('https://example.org')).groqApiKey, undefined);
+    assert.strictEqual((await send('https://example.org', 'SAVE_CONFIG')).success, false);
+    assert.strictEqual((await send('https://news.ycombinator.com/item?id=1', 'GENERATE_REPLY')).success, false);
+    assert.strictEqual((await send('http://localhost:8765/')).success, false);
+  });
+
   // =========================================================================
   // SUITE 2: Dedicated Post URL Context Extraction Suite (/p/DdQLLRDAUN5/)
   // =========================================================================
@@ -1609,20 +1640,22 @@ Hope this helps!
   console.log('\n🌐 Suite 5: Real Headless Chrome DOM Integration');
 
   await runAsyncTest('HeadlessChrome', 'Full DOM integration in Chrome on /p/DdQLLRDAUN5/ test harness', async () => {
-    const chromePath = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-    if (!fs.existsSync(chromePath)) {
-      console.log('    (Google Chrome not found at standard path, skipping browser test)');
+    const chromePath = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+    if (!process.env.CHROME_BIN && !fs.existsSync(chromePath)) {
+      console.log('    (Set CHROME_BIN to run the browser fixture, skipping)');
       return;
     }
 
-    const harnessPath = 'file://' + path.join(ROOT_DIR, 'test/browser-test-runner.html');
-    const cmd = `"${chromePath}" --headless --disable-gpu --virtual-time-budget=5000 --dump-dom "${harnessPath}"`;
+    const profile = fs.mkdtempSync(path.join(require('os').tmpdir(), 'instareply-fixture-'));
+    const harness = require('url').pathToFileURL(path.join(ROOT_DIR, 'test/browser-test-runner.html'));
     let output;
     try {
-      output = execSync(cmd, { stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' });
-    } catch (e) {
-      console.log('    (Headless Chrome spawn restricted by environment, skipping browser test)');
-      return;
+      output = require('child_process').execFileSync(chromePath, [
+        '--headless', '--disable-gpu', '--disable-background-networking', '--no-first-run',
+        '--user-data-dir=' + profile, '--virtual-time-budget=5000', '--dump-dom', harness.href
+      ], { stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', timeout: 30000 });
+    } finally {
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
     }
 
     const statusMatch = output.match(/data-status="([^"]+)"/);
@@ -1938,7 +1971,7 @@ Hope this helps!
 
     assert.ok(contentCode.includes('let isQuickReplyActive = false;'), 'isQuickReplyActive must be explicitly declared to prevent ReferenceError');
     assert.ok(contentCode.includes('if (isQuickReplyActive) {'), 'generateQuickReply must guard against concurrent calls');
-    assert.ok(contentCode.includes('finally {\n      isQuickReplyActive = false;\n    }'), 'generateQuickReply must reset isQuickReplyActive in finally block');
+    assert.ok(contentCode.replace(/\r\n/g, '\n').includes('finally {\n      isQuickReplyActive = false;\n    }'), 'generateQuickReply must reset isQuickReplyActive in finally block');
   });
 
   runTest('QuickReplyDirectInsertionSimulation', 'Simulating quick reply inserts generated text directly into target input without creating card dialog', () => {
