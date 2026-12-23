@@ -38,7 +38,7 @@ Each row describes a possible source, not a claim of working access. Start with 
 | Product Hunt | [GraphQL API](https://api.producthunt.com/v2/docs/) by permission. | Obtain business-use permission first. |
 | Hacker News | [Official API](https://github.com/HackerNews/API) for recent stories and individual items. Filter locally. | Research only. [HN guidelines](https://news.ycombinator.com/newsguidelines.html) prohibit generated and AI-edited text, including comments. Human review of an AI draft does not resolve that restriction. |
 | Substack | [Publisher RSS feeds](https://support.substack.com/hc/en-us/articles/360038239391-Is-there-an-RSS-feed-for-my-publication) where permitted. | Use public post metadata and links. Keep paid content, Notes and private comments outside the feed workflow. |
-| Bluesky | Test [AT Protocol post search](https://docs.bsky.app/docs/api/app-bsky-feed-search-posts) against the chosen AppView. | Verify authentication, indexing coverage and rate limits per deployment. Treat incomplete results as a sample. |
+| Bluesky | Optional [public author feed](LISTENING.md) or an indexed web search via SearXNG. | Author feed tested on fixtures. No account login, write or complete keyword coverage. |
 
 ## GetXAPI cost comparison
 
@@ -49,3 +49,9 @@ GetXAPI is a third party. Its [terms](https://www.getxapi.com/terms-of-service) 
 ## Postiz handoff
 
 The [Postiz API overview](https://docs.postiz.com/public-api/introduction) shows the raw API key in the Authorization header. Validate the self-hosted base URL and version independently of cloud examples. After authorization, let the user map a specific integration ID to a brand. Reject unmapped destinations, cross-brand IDs and redirects. For a requested calendar export, [create a draft](https://docs.postiz.com/public-api/posts/create) using type `draft`, store the returned ID, and reconcile ambiguous timeouts before retrying. Never infer that a scheduled post is a reply to an existing conversation. Keep external writes separate from local approval.
+
+## Local listening choice
+
+ReplyDesk integrates [SearXNG](https://github.com/searxng/searxng) over its [documented JSON API](https://docs.searxng.org/dev/search_api.html). It can reuse a loopback service without adding Python dependencies to the dashboard. The source selector exposes the engine and domain sent upstream. The service must explicitly enable JSON. A public test of the Stack Overflow engine returned usable links with missing dates. An indexed search returned an upstream CAPTCHA. [Listening](LISTENING.md) distinguishes such errors from a completed check with no matches.
+
+[Openlisten's MCP service](https://github.com/Paul-Taiwo/openlisten/blob/main/docs/MCP.md) remains a candidate for deployments already running that service. Adding a separate listening database, workers and credentials is unnecessary for the current schedule and queue. Direct Bluesky author monitoring uses the [public feed interface](https://github.com/bluesky-social/bsky-docs/blob/main/docs/tutorials/viewing-feeds.mdx). Keyword search on X, Reddit, LinkedIn, Threads and Bluesky through a web index is experimental. It does not provide complete coverage of those networks or private conversations.

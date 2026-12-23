@@ -1,9 +1,3 @@
-function voiceSummary(s) {
-  const note = s.examples
-    ? `${s.examples} approved · ${s.edited} edited · ${s.median_words} words per reply (median) · ${s.question_percent}% end with a question`
-    : "Approve replies to give this brand examples of your writing.";
-  return `<section class="panel"><h3>Learned voice</h3><p>${note}</p><small>Up to three relevant examples guide each draft. Your edits and handwritten replies take priority.</small></section>`;
-}
 function dueForReview(i) {
   return (
     i.date &&

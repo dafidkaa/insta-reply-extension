@@ -11,6 +11,7 @@ const pages = [
   "Analytics",
   "Brand profile",
   "Connections",
+  "Today",
 ];
 
 const paths = [
@@ -22,6 +23,7 @@ const paths = [
   "M4 20V10 M12 20V4 M20 20v-7",
   "M3 5h18v14H3z M7 10h4 M7 14h10",
   "M2 12h5l3-8 4 16 3-8h5",
+  "M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 15l3 3 5-5",
 ];
 
 const icon = (p) =>
@@ -54,7 +56,7 @@ function field(k, l, v = "", type = "text", ph = "") {
 let token = sessionStorage.keyValue || "",
   brands = [],
   state,
-  page = 0,
+  page = 8,
   timer,
   current,
   generation = 0;
@@ -123,6 +125,7 @@ async function load(id) {
 
   brands = list;
   state = next;
+  if (!state && page === 8) page = 0;
   sessionStorage.keyValue = token;
 
   render();
@@ -132,7 +135,7 @@ function render() {
   const b = state?.brand;
   $("#toast").textContent = "";
 
-  const visible = b ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 7];
+  const visible = b ? [8, 0, 1, 2, 3, 4, 5, 6, 7] : [0, 7];
   const heading = b || page === 7 ? pages[page] : "Welcome to ReplyDesk";
   shell.innerHTML = `<aside>${logo}<button id="menu" aria-expanded="false" aria-controls="sections">${icon("M4 6h16M4 12h16M4 18h16")} Menu</button><div class="row"><select id="brand" aria-label="Active brand" ${b ? "" : "disabled"}>${brands.map((x) => `<option value="${x.id}" ${x.id === b?.id ? "selected" : ""}>${esc(x.name)}</option>`).join("") || "<option>No brands</option>"}</select><button class="square" title="New brand" aria-label="New brand" data-act="new">${icon("M12 5v14M5 12h14")}</button></div>
  <nav id="sections">${visible.map((i) => `${i === 6 ? "<small>WORKSPACE</small>" : ""}${btn("page" + i, icon(paths[i]) + (!b && i === 0 ? "Get started" : pages[i]), i === page ? "active" : "")}`).join("")}</nav>
@@ -154,6 +157,7 @@ function render() {
     <ol class="steps"><li><b>Name your brand</b><p>Add your business or a personal profile.</p></li><li><b>Choose your connections</b><p>Use local AI, Codex or Postiz when you need them.</p></li><li><b>Review your first reply</b><p>Paste a conversation and edit the draft yourself.</p></li></ol></section>`;
     return;
   }
+  if (page === 8) return Today.mount(a);
   if (page === 0 && !state.items.length) {
     a.innerHTML = `<section class="panel first-inbox"><h2>Start your inbox</h2><p>Paste a conversation to draft a reply, or find relevant discussions in Discovery.</p><div class="row">${btn("page1", "Explore discovery")}${btn("page7", "Set up connections")}</div></section>`;
     return;
@@ -162,8 +166,9 @@ function render() {
   if (page === 6) {
     a.innerHTML =
       `<div class="spread account-hint"><p>Manage social accounts and AI settings in Connections.</p>${btn("page7", "Open connections")}</div>` +
-      voiceSummary(state.learning) +
+      Today.learning(state.adaptation, state.learning) +
       profile(b);
+    Today.bindLearning(a, b);
     return;
   }
 
@@ -174,20 +179,25 @@ function render() {
 
   const intro = [
     dailyReview(state),
-    Discovery.shellView(),
+    '<div id="listen-panel"></div>' + Discovery.shellView(),
 
-    "<p>Qualify leads in a conversation and record follow-ups here.</p>",
+    Today.prospects(state.items) +
+      "<p>Qualify leads in a conversation and record follow-ups here.</p>",
 
     "<p>Review and edit replies before copying them. Approval never sends a message.</p>",
 
-    "<p>Planned replies and follow-ups by date. Nothing posts automatically.</p>",
+    '<div id="weekly-plan"></div><p>Planned posts, replies and follow-ups by date. Nothing posts automatically.</p>',
   ][page];
 
   a.innerHTML =
     intro +
     `<div class="tools"><input type="search" id="search" placeholder="Search conversations…" aria-label="Search"><select id="filter" aria-label="Filter">${(page === 2 ? ["All leads", "Active", "Lead", "Contacted", "Won", "Lost"] : page === 3 ? ["All drafts", "Needs review", "Draft", "Approved"] : page === 1 ? ["All matches", "High intent"] : ["All stages", ...(page === 4 ? ["Due"] : ["High intent"]), "New", "Draft", "Approved", "Published", "Archived"]).map((v) => option(v)).join("")}</select></div><section id="list"></section>`;
 
-  if (page === 1) Discovery.mount(b);
+  if (page === 1) {
+    Listening.mount($("#listen-panel"), b);
+    Discovery.mount(b);
+  }
+  if (page === 4) Today.plan($("#weekly-plan"), b);
   $("#search").oninput = list;
   $("#filter").onchange = list;
   list();
@@ -214,8 +224,9 @@ function list() {
   rows = rows.filter(
     (i) =>
       [
-        f === "All stages" ? i.stage !== "Archived" : true,
-        !i.blocked && i.stage === "New",
+        !i.original_post &&
+          (f === "All stages" ? i.stage !== "Archived" : true),
+        !i.blocked && !i.original_post && i.stage === "New",
         i.lead !== "Unqualified",
         ["Draft", "Approved"].includes(i.stage),
         !!i.date,
@@ -229,7 +240,7 @@ function list() {
       .map((i) =>
         btn(
           "item" + i.id,
-          `<span class="score ${i.score >= 60 ? "high" : ""}">${i.score}</span><div class="copy"><small>${esc([page === 4 ? i.date : "", i.platform, i.author, i.account].filter(Boolean).join("  ·  "))}</small><b>${esc(page === 3 ? i.draft : i.text)}</b><span>${esc(i.tags.join(" · "))} &nbsp; / &nbsp; ${esc(i.topic)}</span></div><span class="badge">${i.blocked ? "Excluded" : page === 2 ? i.lead : i.high_intent && i.stage === "New" ? "High intent" : i.stage}</span>`,
+          `<span class="score ${i.score >= 60 ? "high" : ""}">${i.original_post ? icon(paths[4]) : i.score}</span><div class="copy"><small>${esc([page === 4 ? i.date : "", i.platform, i.author, i.account].filter(Boolean).join("  ·  "))}</small><b>${esc(page === 3 ? i.draft : i.text)}</b><span>${esc(i.tags.join(" · "))} &nbsp; / &nbsp; ${esc(i.topic)}</span></div><span class="badge">${i.blocked ? "Excluded" : page === 2 ? i.lead : i.high_intent && i.stage === "New" ? "High intent" : i.stage}</span>`,
           "item",
         ),
       )
@@ -307,7 +318,7 @@ function profile(b) {
       ? `<details class="panel"><summary>${title}</summary>${inputs}</details>`
       : `<section class="panel"><h3>${title}</h3>${inputs}</section>`;
   });
-  return `<form id="profile">${groups.join("")}<label class="row"><input type="checkbox" name="recurring" ${b.recurring ? "checked" : ""}> Check Ask HN and configured feeds hourly</label><button class="primary">Save brand</button></form>`;
+  return `<form id="profile">${Today.goals(b)}${groups.join("")}<label class="row"><input type="checkbox" name="recurring" ${b.recurring ? "checked" : ""}> Check Ask HN and configured feeds hourly</label><button class="primary">Save brand</button></form>`;
 }
 
 function modal(title, html) {
@@ -333,6 +344,8 @@ const platforms = [
   "Hacker News",
   "Substack",
   "Bluesky",
+  "Stack Overflow",
+  "Lemmy",
   "Other",
 ];
 
@@ -342,8 +355,8 @@ function platformFor(account) {
   );
 }
 
-function accounts(platform, current = "") {
-  const values = state.brand.accounts
+function accounts(platform, current = "", brand = state.brand) {
+  const values = brand.accounts
     .split("\n")
     .map((s) => s.trim())
     .filter((s) => s && (!platformFor(s) || platformFor(s) === platform));
@@ -364,27 +377,33 @@ const metrics = [
 function detail(i) {
   current = i;
 
-  const hn =
-    i.platform === "Hacker News" || i.url.includes("news.ycombinator.com");
+  const manual =
+    i.manual_only ||
+    ["Hacker News", "Stack Overflow"].includes(i.platform) ||
+    /^(?:https:\/\/)(?:www\.)?(?:news\.ycombinator\.com|stackoverflow\.com)\//i.test(
+      i.url,
+    );
 
   modal(
-    esc(i.platform) + " · " + i.score + "/100",
+    esc(i.platform) +
+      (i.original_post ? " · Original post" : " · " + i.score + "/100"),
     `<p class="quote">${esc(i.text)}</p>${i.url ? `<a href="${esc(i.url)}" target="_blank" rel="noreferrer">View source ↗</a>` : ""}
 
  <p><small>${esc(i.source || "Local inbox")} / ${i.unknown_time ? "Imported" : "Recorded"} ${new Date(i.created * 1000).toLocaleString()}</small></p>
  <p>${esc(i.reasons.join(" / "))}</p><details><summary>Score breakdown</summary><p>${Object.entries(
    i.factors,
  )
-   .map(([k, v]) => k + " +" + v)
+   .map(([k, v]) => k + (v >= 0 ? " +" : " ") + v)
    .join(" · ")}</p></details>
 
- <form id="edit">${i.blocked ? "<p>Excluded by brand rules</p>" : hn ? "<p>Hacker News requires human writing.</p>" : ["New", "Draft"].includes(i.stage) ? `<div class="row">${select("mode", "Reply goal", ["Educational", "Personal branding", "Authority", "Conversational", "Support", "Product recommendation", "Qualify lead", "Follow-up"])}${btn("generate", "✦ Generate replies", "primary")}</div>` : ""}
+ ${Today.relationships(i, state.items)}
+ <form id="edit">${i.blocked ? "<p>Excluded by brand rules</p>" : manual ? "<p>Write this answer yourself. Local drafting is off for this source.</p>" : ["New", "Draft"].includes(i.stage) ? `<div class="row">${select("mode", i.original_post ? "Goal" : "Reply goal", i.original_post ? ["Original post"] : ["Educational", "Personal branding", "Authority", "Conversational", "Support", "Product recommendation", "Qualify lead", "Follow-up"], i.goal === "Support" ? "Support" : i.goal === "Audience" ? "Personal branding" : "Educational")}${btn("generate", i.original_post ? "Draft again" : "✦ Generate replies", "primary")}</div>` : ""}
 
  ${(i.stage === "Published" ? [] : i.alternatives).map((s, n) => btn("alt" + n, esc(s), "alt")).join("")}
 
  ${i.tracked ? btn("link", "Copy tracked website link") : ""}
 
- ${field("draft", "Reply", i.draft, "area")}${btn("copy", "Copy reply")}
+ ${field("draft", i.original_post ? "Post" : "Reply", i.draft, "area")}${btn("copy", i.original_post ? "Copy post" : "Copy reply")}
 
  <div class="grid">${select("stage", "Status", ["New", "Draft", "Approved", "Published", "Archived"], i.stage)}${select("lead", "Pipeline", ["Unqualified", "Lead", "Contacted", "Won", "Lost"], i.lead)}${field("date", "Plan date", i.date, "date")}${accounts(i.platform, i.account)}</div>
 
@@ -399,7 +418,7 @@ function detail(i) {
    .map((h) => `<p>${new Date(h.at * 1000).toLocaleString()} · ${h.action}</p>`)
    .join("")}</details>
 
- <div class="row"><button class="primary">Save changes</button>${!i.blocked && ["New", "Draft"].includes(i.stage) ? '<button id="approve" type="submit">Approve reply</button>' : ""}</div></form>`,
+ <div class="row"><button class="primary">Save changes</button>${!i.blocked && ["New", "Draft"].includes(i.stage) ? `<button id="approve" type="submit">Approve ${i.original_post ? "post" : "reply"}</button>` : ""}</div></form>`,
   );
 
   Postiz.item(dialog, state.brand, i, request);
@@ -414,6 +433,7 @@ function analytics() {
 
   const keys = [
     "opportunities",
+    "original_posts",
     "drafted",
     "approved",
     "published",
@@ -448,6 +468,12 @@ function analytics() {
 }
 
 async function action(a) {
+  if (
+    page === 8 &&
+    (a.startsWith("page") || ["new", "add", "refresh"].includes(a)) &&
+    !Today.leave()
+  )
+    return;
   if (a.startsWith("outcomes-")) return Outcomes.action(a);
   if (a === "lock") {
     sessionStorage.removeItem("keyValue");
@@ -465,7 +491,9 @@ async function action(a) {
   }
 
   if (a.startsWith("page")) {
+    const reload = page === 8;
     page = Number(a.slice(4));
+    if (reload) return load(Today.context());
     return render();
   }
 
@@ -495,23 +523,60 @@ async function action(a) {
     modal(
       "New brand",
       `<form id="new"><p>Only the name is required. Add more context later in Brand profile.</p>
+    <div id="brand-onboarding"></div>
     ${field("name", "Brand name", "", "text", "e.g. Cedar Studio")}
     ${field("description", "What do you do? (optional)", "", "area", "Describe what you offer and who you help.")}
     ${field("keywords", "Topics to watch (optional)", "", "text", "e.g. paper, print design")}
     <button class="primary">Create brand</button></form>`,
     );
+    Onboarding.mount($("#brand-onboarding"), $("#new"));
     $("#new [name=name]").focus();
     return;
   }
   if (a === "add") {
-    const initial = platformFor(state.brand.accounts.split("\n")[0]) || "X";
+    const target = page === 8 ? Today.context() : state.brand.id;
+    let chosenBrand = state.brand;
+    if (target !== state.brand.id) {
+      const host = $("article");
+      chosenBrand = (await request("brands/" + target)).brand;
+      if (!host.isConnected || dialog.open) return;
+    }
+    const initial = platformFor(chosenBrand.accounts.split("\n")[0]) || "X";
     modal(
       "Add conversation",
-      `<form id="add"><div class="grid">${select("platform", "Platform", platforms, initial)}${accounts(initial)}</div>${field("text", "Conversation", "", "area", "Paste the question or post here")}${field("author", "Author (optional)")}<details><summary>Source link and reach</summary>${field("url", "Source URL", "", "url", "https://")}${field("reach", "Views or points", 0, "number")}</details><button class="primary">Add to inbox</button></form>`,
+      `<form id="add">${page === 8 ? `<label>Brand<select name="brandId">${brands.map((x) => `<option value="${x.id}" ${x.id === chosenBrand.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}<div class="grid">${select("platform", "Platform", platforms, initial)}${accounts(initial, "", chosenBrand)}</div>${field("text", "Conversation", "", "area", "Paste the question or post here")}${field("author", "Author (optional)")}<details><summary>Source link and reach</summary>${field("url", "Source URL", "", "url", "https://")}${field("reach", "Views or points", 0, "number")}</details><button class="primary">Add to inbox</button></form>`,
     );
     $("#add [name=platform]").onchange = (e) => {
-      $("#add [name=account]").parentNode.outerHTML = accounts(e.target.value);
+      $("#add [name=account]").parentNode.outerHTML = accounts(
+        e.target.value,
+        "",
+        chosenBrand,
+      );
     };
+    const picker = $("#add [name=brandId]");
+    if (picker)
+      picker.onchange = async () => {
+        const form = $("#add");
+        form.inert = true;
+        try {
+          const data = await request("brands/" + picker.value);
+          if (!form.isConnected) return;
+          chosenBrand = data.brand;
+          const platform = $("#add [name=platform]");
+          platform.value =
+            platformFor(chosenBrand.accounts.split("\n")[0]) || "X";
+          $("#add [name=account]").parentNode.outerHTML = accounts(
+            platform.value,
+            "",
+            chosenBrand,
+          );
+        } catch (err) {
+          picker.value = chosenBrand.id;
+          toast(err.message);
+        } finally {
+          form.inert = false;
+        }
+      };
     $("#add [name=text]").focus();
     return;
   }
@@ -581,7 +646,7 @@ async function action(a) {
       if (state.brand.id === id) {
         await load(id);
         if (state.brand.id === id && form.isConnected && dialog.open)
-          detail(result);
+          detail(state.items.find((i) => i.id === result.id));
       }
     } finally {
       form.inert = false;
@@ -608,6 +673,10 @@ document.onclick = async (e) => {
 document.onchange = (e) => {
   if (e.target.id === "brand") {
     const old = state.brand.id;
+    if (page === 8 && !Today.leave()) {
+      e.target.value = old;
+      return;
+    }
 
     shell.inert = true;
 
@@ -641,6 +710,13 @@ document.onsubmit = async (e) => {
     }
 
     if (["new", "profile"].includes(kind)) d.recurring = !!d.recurring;
+    if (kind === "profile") {
+      d.goals = Object.fromEntries(
+        [...form.querySelectorAll("[data-goal-account]")]
+          .filter((el) => el.value !== "Use brand goal")
+          .map((el) => [el.dataset.goalAccount, el.value]),
+      );
+    }
 
     if (kind === "add") d.reach = Number(d.reach);
 
@@ -662,7 +738,7 @@ document.onsubmit = async (e) => {
     const res = await request(
       kind === "new"
         ? "brands"
-        : base() +
+        : (kind === "add" && d.brandId ? "brands/" + d.brandId : base()) +
             (kind === "add"
               ? "/items"
               : kind === "edit"
@@ -678,9 +754,9 @@ document.onsubmit = async (e) => {
     if (kind === "new") page = 7;
     if (kind === "add") page = 0;
 
-    await load(kind === "new" ? res.id : id);
+    await load(kind === "new" ? res.id : kind === "add" ? res.brand : id);
     if (approve && state?.brand.id === id && form.isConnected && dialog.open) {
-      detail(res);
+      detail(state.items.find((i) => i.id === res.id));
       toast("Approved. Nothing was sent.");
     } else if (kind !== "new") toast("Saved");
   } catch (err) {

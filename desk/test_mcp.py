@@ -59,6 +59,10 @@ class MCPTest(unittest.IsolatedAsyncioTestCase):
                     "generate_draft",
                     "search_opportunities",
                     "analytics",
+                    "daily_queue",
+                    "learning_insights",
+                    "listening_health",
+                    "weekly_plan",
                 },
             )
 
@@ -88,6 +92,19 @@ class MCPTest(unittest.IsolatedAsyncioTestCase):
             await invoke("generate_draft", True, brand_id=b, item_id=item["id"])
             reply = await invoke("generate_draft", brand_id=a, item_id=item["id"])
             self.assertEqual(reply["stage"], "Draft")
+            queue = await invoke("daily_queue", brand_id=a)
+            self.assertEqual(queue["items"][0]["id"], item["id"])
+            self.assertNotIn("private", str(queue))
+            self.assertNotIn("alternatives", str(queue))
+            self.assertEqual((await invoke("daily_queue", brand_id=b))["items"], [])
+            await invoke("daily_queue", True, brand_id=b, limit=51)
+            self.assertEqual(
+                (await invoke("listening_health", brand_id=a))["active"], 0
+            )
+            self.assertEqual(
+                (await invoke("learning_insights", brand_id=a))["samples"], 0
+            )
+            self.assertEqual(len((await invoke("weekly_plan", brand_id=a))["ideas"]), 3)
             self.assertEqual(
                 (await invoke("analytics", brand_id=a))["analytics"]["drafted"], 1
             )

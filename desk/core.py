@@ -3,7 +3,6 @@
 import datetime as dt
 import json
 import os
-import re
 import sqlite3
 import time
 import uuid
@@ -12,6 +11,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+import adaptive
+import campaigns
 import feeds
 import learning
 import ranking
@@ -64,6 +65,8 @@ PLATFORMS = (
     "Hacker News",
     "Substack",
     "Bluesky",
+    "Stack Overflow",
+    "Lemmy",
     "Other",
 )
 STAGES = ["New", "Draft", "Approved", "Published", "Archived"]
@@ -158,6 +161,7 @@ def brands(db):
 def save_brand(db, body, key=None):
     old = read(db, key) if key else {}
     b = {f: clean(old | body, f, f == "name") for f in FIELDS}
+    b.update(campaigns.settings(b, old | body))
     feeds.sources(b["feeds"])
     b.update(
         id=key or uuid.uuid4().hex, recurring=(old | body).get("recurring") is True
@@ -286,7 +290,9 @@ def edit(db, b, key, d):
     for k in ("draft", "stage", "lead", "date", "notes", "account"):
         if k in d:
             i[k] = clean(d, k)
-    if i["account"] != before["account"]:
+    if i["account"] != before["account"] or (
+        i["stage"] == "Approved" and before["stage"] != "Approved"
+    ):
         check_account(b, i)
     if i["date"]:
         dt.date.fromisoformat(i["date"])
@@ -306,10 +312,20 @@ def edit(db, b, key, d):
         raise ValueError("Write a reply first")
     if (
         i["stage"] in ("Approved", "Published")
-        and score(b, i)["blocked"]
+        and (score(b, i)["blocked"] or ranking.excluded(i["draft"], b["exclusions"]))
         and before["stage"] != "Published"
     ):
         raise ValueError("Excluded by brand rules")
+    if i["stage"] == "Approved" and before["stage"] != "Approved":
+        if not i["account"] and len(campaigns.accounts(b, i["platform"])) > 1:
+            raise ValueError("Choose an account before approval.")
+        if campaigns.identity(i) in campaigns.handled(db):
+            raise ValueError(
+                "This discussion already has an approved or published reply in this workspace."
+            )
+        i["approved_goal"] = campaigns.goal(b, i)
+    if i["stage"] not in ("Approved", "Published"):
+        i.pop("approved_goal", None)
     for k in METRICS:
         if k in d:
             i[k] = number(d, k)
@@ -332,20 +348,19 @@ def generate_reply(brand, key, mode, expected=None, revision=None):
     import ai
 
     with database() as db:
+        db.execute("BEGIN")
         b, i = read(db, brand), read(db, brand, key)
         check_revision(i, revision)
         if expected is not None and i != expected:
             raise ValueError("Conversation changed")
-        if (
-            re.sub(r"[^a-z]", "", i["platform"].lower())
-            in ("hackernews", "hn", "newsycombinatorcom")
-            or urlsplit(i["url"]).hostname == "news.ycombinator.com"
-        ):
-            raise ValueError("Hacker News requires human writing")
-        scored = i | score(b, i)
+        if campaigns.manual(i):
+            raise ValueError("Hacker News and Stack Overflow require human writing")
+        model = adaptive.model(db, b)
+        scored = campaigns.enrich(b, i, ranking.Ranker(b), model, time.time())
         if scored["blocked"] or i["stage"] not in ("New", "Draft"):
             raise ValueError("Check brand exclusions and draft status")
-        samples = learning.references(db, b)
+        samples = model.examples(learning.references(db, b))
+        scored["guidance"] = model.guidance()
         edits = learning.select(samples, scored)
         scored["learning"] = learning.summary(samples)
     choices = ai.generate(b, scored, edits, mode)
@@ -355,6 +370,7 @@ def generate_reply(brand, key, mode, expected=None, revision=None):
         db.execute("BEGIN IMMEDIATE")
         if read(db, brand) != b or read(db, brand, key) != i:
             raise ValueError("Record changed. Refresh first.")
+        model.check_controls(db)
         i.update(alternatives=choices, draft=choices[0], stage="Draft")
         event(db, i, "Draft")
         return store(db, b, i)
@@ -366,12 +382,23 @@ def snapshot(db, b):
         for r in db.execute("SELECT data FROM items WHERE brand=?", (b["id"],))
     ]
     ranker = ranking.Ranker(b)
+    model = adaptive.model(db, b)
     now = time.time()
     items = sorted(
-        (i | {"tracked": tracked(b, i)} | ranker.score(i, now) for i in rows),
-        key=lambda x: (x["blocked"], -x["score"], not x["high_intent"], -x["created"]),
+        (
+            campaigns.enrich(b, i, ranker, model, now) | {"tracked": tracked(b, i)}
+            for i in rows
+        ),
+        key=lambda x: (
+            x["blocked"],
+            not x["priority"],
+            -x["score"],
+            not x["high_intent"],
+            -x["created"],
+        ),
     )
-    trends = ranking.trends(items, now)
+    conversations = [i for i in items if not i.get("original_post")]
+    trends = ranking.trends(conversations, now)
     history = [
         {"item": k, "at": t, "action": a}
         for k, t, a in db.execute(
@@ -392,7 +419,8 @@ def snapshot(db, b):
         cost = totals["ai_cost"] + totals["api_cost"]
         leads = sum(i["lead"] != "Unqualified" for i in group)
         return totals | {
-            "opportunities": len(group),
+            "opportunities": sum(not i.get("original_post") for i in group),
+            "original_posts": sum(bool(i.get("original_post")) for i in group),
             "leads": leads,
             "drafted": len((stages["Draft"] & ids) | (stages["Approved"] & ids)),
             "approved": len(stages["Approved"] & ids),
@@ -403,20 +431,23 @@ def snapshot(db, b):
         }
 
     groups = {}
-    for key in ("platform", "topic", "account"):
+    for key in ("platform", "topic", "account", "goal"):
         buckets = defaultdict(list)
         for i in items:
-            buckets[i[key]].append(i)
+            buckets[i.get("approved_goal", i[key]) if key == "goal" else i[key]].append(
+                i
+            )
         groups[key] = {v: stats(group) for v, group in buckets.items()}
     recent = {
         h["item"]
         for h in history
         if h["action"] == "Added" and h["at"] >= now - ranking.DAY
     }
-    daily = [i for i in items if i["id"] in recent and not i["blocked"]]
+    daily = [i for i in conversations if i["id"] in recent and not i["blocked"]]
     open_daily = [i for i in daily if i["stage"] == "New"]
     return {
-        "learning": learning.summary(learning.references(db, b)),
+        "learning": learning.summary(model.examples(learning.references(db, b))),
+        "adaptation": model.summary(),
         "brand": b,
         "items": items,
         "history": history[:100],
@@ -425,7 +456,9 @@ def snapshot(db, b):
         "daily": {
             "count": len(daily),
             "top": [i["id"] for i in open_daily[:5]],
-            "high_intent": sum(i["high_intent"] for i in items if i["stage"] == "New"),
+            "high_intent": sum(
+                i["high_intent"] for i in conversations if i["stage"] == "New"
+            ),
             "trends": trends,
             "topics": Counter(i["topic"] for i in daily),
         },

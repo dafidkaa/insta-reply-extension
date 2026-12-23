@@ -162,6 +162,20 @@ class Ranker:
                 ("Recommendation", recommendation),
                 ("Buying intent", buying),
                 ("Competitor complaint", complaint),
+                ("Service issue", not rival and _COMPLAINT.search(t)),
+                (
+                    "Switching",
+                    not negated
+                    and re.search(
+                        r"\b(?:switch(?:ing)? (?:from|to)|replace|moving (?:from|off)|migrat(?:e|ing) from)\b",
+                        t,
+                    ),
+                ),
+                (
+                    "Comparison",
+                    not negated
+                    and re.search(r"\b(?:vs|versus|compare|better than)\b", t),
+                ),
                 ("Problem", problem),
                 ("Content question", question),
                 ("Expertise", expertise),
@@ -176,6 +190,8 @@ class Ranker:
             intent, cue = 25, "Buying signal" if buying else "Competitor complaint"
         elif recommendation:
             intent, cue = 18, "Recommendation request"
+        elif question and rival and ("Comparison" in tags or "Switching" in tags):
+            intent, cue = 18, "Evaluating a competitor"
         elif problem:
             intent, cue = 8, "Problem reported"
         parts = {

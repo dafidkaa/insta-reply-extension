@@ -13,6 +13,7 @@ from xml.etree.ElementTree import ParseError
 import core
 import discovery
 import feeds
+import listening
 import ranking
 
 logger = logging.getLogger(__name__)
@@ -159,6 +160,17 @@ def backup():
         for file in sorted(folder.glob("????-??-??.sqlite"))[:-14]:
             file.unlink()
     status["backup"] = target.stem
+
+
+def listen_worker():
+    while True:
+        try:
+            listening.tick()
+            status["listening"] = "Running"
+        except Exception as exc:  # noqa: BLE001 - a bad source must not stop scheduled checks
+            logger.warning("Listening failed: %s", type(exc).__name__)
+            status["listening"] = "Retry in two minutes"
+        time.sleep(120)
 
 
 def worker():

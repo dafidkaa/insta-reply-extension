@@ -51,7 +51,7 @@ window.Discovery = (() => {
     ${btn("discover-live", cfg.allowed.length ? "Plan a search" : "View requirements")}</div>
     </div>
     <hr>
-    <div class="spread"><div><h3>Local draft preparation</h3><p>${cfg.auto ? "Up to " + cfg.auto + (cfg.auto === 1 ? " high-intent conversation" : " high-intent conversations") + " per UTC day" : "Off · Draft replies manually"}</p></div>${btn("discover-auto", "Set draft limit")}</div>
+    <div class="spread"><div><h3>Local draft preparation</h3><p>${cfg.auto ? "Up to " + cfg.auto + (cfg.auto === 1 ? " goal-matched conversation" : " goal-matched conversations") + " per UTC day" : "Off · Draft replies manually"}</p></div>${btn("discover-auto", "Set draft limit")}</div>
     ${runHistory(cfg.runs)}`;
     host.onclick = (e) => {
       const button = e.target.closest("[data-act^=discover-]");
@@ -84,7 +84,7 @@ window.Discovery = (() => {
       content =
         '<p>Import changed files from this brand’s authorized folder. No network request.</p><button id="submit-plan" class="primary">Import changed files</button>';
     } else if (mode === "auto") {
-      content = `<p>Once per hour, prepare two local alternatives for the highest-ranked eligible new conversation. Only high-intent items with known timing qualify. Each attempt counts toward the daily limit.</p>
+      content = `<p>Once per hour, prepare two local alternatives for the highest-ranked eligible new conversation. Only fresh matches for an account goal qualify. Sales looks for buying signals, Audience for useful discussions and Support for problems or questions. Each attempt counts toward the daily limit.</p>
     <p>No approvals, exports or messages. Set zero to turn this off.</p>
     <label>Maximum attempts per UTC day<input id="draft-limit" type="number" min="0" max="24" step="1" value="${cfg.auto}"></label>
     <button id="submit-plan" class="primary">Save draft limit</button>`;

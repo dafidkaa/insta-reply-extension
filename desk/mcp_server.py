@@ -76,6 +76,7 @@ class Profile(BaseModel):
     cta: str | None = None
     exclusions: str | None = None
     accounts: str | None = None
+    goal: Literal["Audience", "Sales", "Support"] | None = None
 
 
 @mcp.tool()
@@ -111,11 +112,14 @@ def search_opportunities(
         "tags",
         "stage",
         "high_intent",
+        "goal",
+        "priority",
+        "manual_only",
         "reasons",
     ]
     matches = []
     for row in rows:
-        if row["blocked"] or row["stage"] == "Archived":
+        if row["blocked"] or row["stage"] == "Archived" or row.get("original_post"):
             continue
         if (
             query.casefold()
@@ -154,6 +158,50 @@ def analytics(brand_id: str) -> dict[str, Any]:
     """Inspect recorded totals, platform and topic groups, and the 24-hour brief."""
     data = _call("/" + _id(brand_id))
     return {k: data[k] for k in ("analytics", "groups", "daily")}
+
+
+@mcp.tool()
+def daily_queue(brand_id: str, limit: int = 10) -> dict[str, Any]:
+    """Review one brand's open queue, without account handles, URLs or reply text."""
+    if not 1 <= limit <= 50:
+        raise ValueError("Use a limit of 1 to 50")
+    data = _call(f"/{_id(brand_id)}/review")
+    fields = (
+        "id",
+        "platform",
+        "topic",
+        "goal",
+        "priority",
+        "stage",
+        "score",
+        "reasons",
+        "manual_only",
+    )
+    return {
+        "items": [
+            {k: row[k] for k in fields} | {"text": row["text"][:1500]}
+            for row in data["items"][:limit]
+        ],
+        "count": len(data["items"]),
+    }
+
+
+@mcp.tool()
+def learning_insights(brand_id: str) -> dict[str, Any]:
+    """Explain local scoring adjustments, review counts and writing guidance for one brand."""
+    return _call(f"/{_id(brand_id)}/learning")
+
+
+@mcp.tool()
+def listening_health(brand_id: str) -> dict[str, Any]:
+    """Inspect saved-search counts, failures and next check. Does not run a search."""
+    return _call(f"/{_id(brand_id)}/listening/health")
+
+
+@mcp.tool()
+def weekly_plan(brand_id: str) -> dict[str, Any]:
+    """Read draft ideas for the next seven days. Does not create, schedule or publish content."""
+    return _call(f"/{_id(brand_id)}/plan")
 
 
 @mcp.resource("replydesk://health")

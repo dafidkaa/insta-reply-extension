@@ -31,7 +31,7 @@ def check(p):
     click("Create brand")
     fill("name", "Cedar Studio")
     fill("keywords", "print, paper")
-    p.locator("#new button").click()
+    p.locator("#new button.primary").click()
     click("Go to inbox")
     click("Add conversation")
     fill(
@@ -59,7 +59,7 @@ def check(p):
     p.set_viewport_size({"width": 390, "height": 844})
     click("New brand")
     fill("name", "Second")
-    p.locator("#new button").click()
+    p.locator("#new button.primary").click()
     click("Go to inbox")
     p.get_by_text("Start your inbox").wait_for()
     assert "Mia" not in p.locator("body").inner_text()

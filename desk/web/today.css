@@ -1,0 +1,383 @@
+.td,
+.learn,
+.plan {
+  container-type: inline-size;
+}
+.td :is(.row, .spread),
+.learn :is(.row, .spread),
+.plan .row {
+  flex-wrap: wrap;
+}
+.td .td-head p {
+  margin: 3px 0 0;
+  font-size: 14px;
+}
+.td-matches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: var(--bg);
+  padding: 4px 10px;
+  margin-top: 8px;
+  border-radius: 8px;
+}
+.td .td-progress progress {
+  appearance: none;
+  height: 5px;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--line);
+}
+.td-progress progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.td-progress progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.td-progress progress::-moz-progress-bar {
+  background: var(--accent);
+}
+.td .td-progress {
+  flex-wrap: nowrap;
+  margin: 12px 0;
+  gap: 16px;
+}
+.td-progress progress {
+  width: 100%;
+  height: 8px;
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+.td-progress small {
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+.td-group {
+  margin: 8px 0 20px;
+}
+.td .td-tabs {
+  gap: 4px;
+}
+.td-tabs button,
+.td .td-text {
+  background: transparent;
+  border: 0;
+  font-size: 14px;
+  padding: 8px 11px;
+}
+.td-tabs span {
+  margin-left: 3px;
+  font-weight: 400;
+}
+.td-tabs [aria-pressed="true"],
+.td-tabs button:hover,
+.td .td-text:hover {
+  background: var(--tint);
+  color: var(--accent);
+}
+.td .td-text {
+  color: var(--accent);
+  padding: 7px 4px;
+  white-space: normal;
+}
+.td-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+  gap: clamp(16px, 3cqw, 32px);
+}
+.td-list {
+  position: relative;
+  max-height: 680px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  padding-right: clamp(14px, 2.4cqw, 28px);
+  scrollbar-width: thin;
+}
+.td-list button {
+  display: block;
+  border: 1px solid transparent;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  padding: 13px 15px;
+  margin-bottom: 6px;
+}
+.td-list button:hover {
+  background: var(--bg);
+}
+.td-list [aria-current="true"],
+.ideas [aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--line));
+  background: var(--tint);
+  color: var(--accent);
+}
+.td-list b {
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 5px 0;
+  line-height: 1.45;
+  font-size: 15px;
+}
+.td-list span,
+.td small {
+  color: var(--muted);
+  font-weight: 500;
+  letter-spacing: 0;
+  font-size: 13px;
+}
+.td-editor {
+  min-width: 0;
+}
+.td-mobile {
+  display: none;
+}
+.td-source {
+  scroll-margin-top: 12px;
+}
+.td-source b {
+  font-size: 16px;
+}
+.td-source a {
+  text-decoration: none;
+  font-size: 14px;
+}
+.td-editor .td-quote {
+  font-size: 18px;
+  line-height: 1.55;
+  color: var(--ink);
+  font-weight: 500;
+  white-space: pre-wrap;
+  margin: 13px 0;
+  max-height: 270px;
+  overflow-y: auto;
+}
+.td-signals {
+  color: var(--green);
+  font-weight: 600;
+  font-size: 14px;
+}
+.td-reasons {
+  margin: 5px 0 16px;
+}
+.td-reasons summary,
+.td-feedback summary {
+  font-weight: 500;
+  color: var(--muted);
+}
+.td-identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.td-identity small {
+  display: block;
+}
+.td-identity label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.td-identity label select {
+  flex: 1;
+  min-width: 95px;
+  margin: 0;
+  padding: 7px 10px;
+  font-size: 14px;
+}
+#td-goal {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 13px;
+}
+.td-draft-bar {
+  margin: 14px 0 5px;
+}
+.td-draft-bar label {
+  margin: 0;
+}
+#td-copy {
+  display: block;
+  width: 100%;
+  background: var(--bg);
+  line-height: 1.55;
+  padding: 14px;
+  font-size: 16px;
+  min-height: 130px;
+}
+.td-under {
+  margin: 4px 0 15px;
+}
+.td-under .row {
+  gap: 8px;
+}
+.td-controls {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.td-controls .primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.td-controls button:disabled,
+.td .td-text:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.td-secondary {
+  margin: 7px 0;
+}
+.td-feedback {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  margin: 8px 0;
+}
+.td-feedback .row {
+  gap: 7px;
+}
+.td-feedback button {
+  padding: 8px 11px;
+}
+.td-foot {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin-top: 18px;
+}
+.learn-weights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.learn-weights span {
+  padding: 6px 10px;
+  font-size: 14px;
+  background: var(--bg);
+  border-radius: 8px;
+}
+.learn b {
+  color: var(--accent);
+}
+.learn details {
+  margin-bottom: 0;
+}
+.plan-controls,
+.ideas {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ideas button {
+  white-space: normal;
+  text-align: left;
+}
+.ideas small {
+  display: block;
+  margin-bottom: 6px;
+}
+.plan details {
+  margin-bottom: 0;
+}
+.plan-controls > div {
+  min-width: 0;
+}
+@container (max-width: 655px) {
+  .td-layout,
+  .td-mobile {
+    display: block;
+  }
+  .td-list {
+    display: none;
+  }
+  .td-mobile {
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+  }
+  .td-group {
+    margin-bottom: 12px;
+  }
+  .td-identity {
+    flex-wrap: wrap;
+  }
+  .td-source b {
+    font-size: 15px;
+  }
+  .td-editor .td-quote {
+    font-size: 17px;
+  }
+  .plan-controls,
+  .ideas {
+    grid-template-columns: 1fr;
+  }
+  .plan-controls label {
+    margin: 0 0 6px;
+  }
+  .td-controls .primary {
+    flex: 1;
+  }
+}
+@container (max-width: 415px) {
+  .td-tabs button {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .td-group .td-tabs {
+    display: grid;
+    grid-template-columns: auto auto auto auto;
+    width: 100%;
+    gap: 2px;
+  }
+  .td-group .td-tabs button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 7px 3px;
+    gap: 1px;
+  }
+  .td-tabs span {
+    margin: 0;
+  }
+  .td-controls button {
+    flex: 1;
+  }
+  .td-controls .primary {
+    flex-basis: 100%;
+  }
+  .td-identity label {
+    width: 100%;
+  }
+  .td-head {
+    gap: 4px;
+  }
+  .td-progress {
+    gap: 8px;
+  }
+  .td .td-text {
+    font-size: 13px;
+  }
+}
+@media (max-width: 500px) {
+  .td,
+  .learn,
+  .plan {
+    padding: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+}

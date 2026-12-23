@@ -23,6 +23,10 @@ TOOLS = sorted(
         "generate_draft",
         "search_opportunities",
         "analytics",
+        "daily_queue",
+        "learning_insights",
+        "listening_health",
+        "weekly_plan",
     )
 )
 CONFLICT = "An existing ReplyDesk entry differs or is disabled. Compare the setup instructions in Codex. No settings changed."

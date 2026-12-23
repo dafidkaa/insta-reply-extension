@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased on codex/multibrand
 
+- Added the Today review queue, account goals, duplicate approval protection, related conversations, lead suggestions and weekly original post drafts.
+- Added editable website or pasted-text onboarding and opt-in SearXNG and public Bluesky author monitoring with a separate background worker.
+- Added local feedback and outcome-based ranking, learned writing guidance, pause, reset and restore. Added four read-only MCP tools.
+
 - Added the desktop launcher, single-use sign-in links, shorter brand setup, a mobile menu and direct reply approval.
 - Consolidated social accounts, browser pairing, local model tests, MCP verification and optional Codex setup in Connections.
 - Added Postiz key verification, optional Windows credential protection, verified channel import and per-platform account filtering.

@@ -17,6 +17,7 @@ def references(db, brand):
         FROM history h
         JOIN items i ON i.brand=h.brand AND i.id=h.item
         WHERE h.brand=? AND h.action='Approved' AND h.example<>''
+          AND COALESCE(json_extract(i.data,'$.original_post'),0)=0
         ORDER BY h.rowid DESC LIMIT 60
         """,
         (brand["id"],),

@@ -1,0 +1,74 @@
+.listening .row,
+.listening .spread {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.listening ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.listening li,
+.listening details {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 16px;
+}
+.listening li > div:first-child {
+  flex: 1 1 270px;
+  min-width: 0;
+}
+.listening li small {
+  display: block;
+}
+.listening li strong {
+  display: block;
+  font-size: 17px;
+  margin: 4px 0;
+}
+.listening .row button {
+  padding: 8px 12px;
+}
+.listening-count,
+.listening-query {
+  color: var(--accent);
+  background: var(--tint);
+  padding: 10px 14px;
+  border-radius: 10px;
+}
+.listening [role="status"]:empty {
+  display: none;
+}
+.listening-grid {
+  display: grid;
+  grid-template-columns: minmax(175px, 1fr) minmax(150px, 2fr) minmax(
+      165px,
+      1fr
+    );
+  gap: 12px;
+}
+.listening form {
+  margin-top: 12px;
+}
+.listening .listening-consent {
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+.listening .listening-consent input {
+  flex-shrink: 0;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+}
+.listening-query {
+  margin-bottom: 16px;
+}
+@media (max-width: 980px) {
+  .listening-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

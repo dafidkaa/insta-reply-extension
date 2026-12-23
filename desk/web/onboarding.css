@@ -1,0 +1,46 @@
+#brand-assist {
+  border-block: 1px solid var(--line);
+  padding-block: 14px;
+}
+#brand-assist summary {
+  color: var(--accent);
+}
+#brand-assist p,
+#brand-review {
+  font-size: 14px;
+}
+#brand-assist label {
+  margin-bottom: 8px;
+}
+.brand-url-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+#brand-assist .brand-url-row label {
+  flex: 1 1 200px;
+  margin-block: 6px 0;
+}
+#brand-review {
+  color: var(--green);
+}
+#brand-review .brand-warning {
+  color: var(--ink);
+}
+#brand-review button {
+  color: var(--accent);
+  margin-top: 6px;
+  padding: 8px 10px;
+}
+#brand-extras {
+  margin-block: 18px;
+}
+#brand-extras summary {
+  color: var(--accent);
+}
+@media (max-width: 430px) {
+  #brand-assist button {
+    width: 100%;
+  }
+}

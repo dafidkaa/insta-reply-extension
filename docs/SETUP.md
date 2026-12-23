@@ -4,9 +4,15 @@ Use Python 3.11 or newer. From the checkout, run `python desk/desktop.py` to ope
 
 1. Choose **Create brand**. Only the name is required. Each new brand opens in **Connections**. On a narrow screen, use **Menu** to change pages.
 2. Choose any connections below. All are optional. **Go to inbox** opens the brand's conversations.
-3. Choose **Add conversation** and paste a permitted post or question. Select the matching platform and account. Use **Generate replies** or write your own. Select a suggestion and edit it. Generating replaces unapproved copy. Hacker News requires entirely human writing.
+3. Choose **Add conversation** and paste a permitted post or question. Select the matching platform and account. Use **Generate replies** or write your own. Select a suggestion and edit it. Generating replaces unapproved copy. Hacker News and Stack Overflow require human writing.
 4. Choose **Approve reply** after checking the exact text. Copy it manually or preview a supported Postiz draft. Approval never publishes. Record Published only after verifying a post yourself. Track results under outcomes or [import CSV totals](OUTCOMES.md).
 5. Fill in **Brand profile** when ready. Store shareable FAQ facts one per line. Separate keywords, competitor names, creators and literal exclusion terms with commas. Use an HTTPS website to enable tracked links. [Configure Discovery](DISCOVERY.md) for public feeds or authorized Scrapier imports. Hourly checks and draft preparation are opt-in.
+
+## Daily workflow
+
+Optional [website and pasted-text onboarding](ONBOARDING.md) is in **New brand**. Once a brand exists, the next session opens on [Today](TODAY.md). Set the default goal and account overrides in **Brand profile**. To monitor a topic or creator, use **Discovery → Listen to public conversations** and review the [provider and privacy details](LISTENING.md). No listening starts until you approve and save a search.
+
+Use **Give feedback** and **Approve & next** in Today. Check [learning](LEARNING.md) in Brand profile to inspect adjustments, pause, reset or undo a reset. Use Calendar to plan and draft original posts for review.
 
 ## Connections
 
@@ -40,6 +46,14 @@ Use the exact base `http://127.0.0.1:8765/api`, header `Authorization: Bearer <w
 | Method and path | Behavior |
 | --- | --- |
 | GET /status | Worker state, latest backup date, installed local models and flags |
+| GET /today | Combined owner review queue, alternate brand matches and listening health |
+| POST /onboarding | Supply `url` or `text` for editable suggestions only |
+| GET /brands/{b}/review | One brand's open queue |
+| POST /brands/{b}/review | Supply `item`, integer `revision` and `action` from save, approve, skip, irrelevant, undo or lead. Save and approve accept draft and account |
+| GET or POST /brands/{b}/learning | Read adjustments or submit [feedback and controls](LEARNING.md) |
+| GET or POST /brands/{b}/listening | Read saved searches or use the actions in [public listening](LISTENING.md) |
+| GET /brands/{b}/listening/health | Local summary of this brand's search status |
+| GET or POST /brands/{b}/plan | Read ideas or send `action` set to draft with `brief`, `date`, `platform` and optional `account` for a dated local post |
 | POST /ai/test | Generate a fixed synthetic example with the specified local `model` or the default. Returns a sample and elapsed seconds |
 | GET /mcp | Desktop only. Read registration status and local client JSON and TOML |
 | POST /mcp/probe | Desktop only. Verify the pinned server, tools and health resource |
@@ -51,7 +65,7 @@ Use the exact base `http://127.0.0.1:8765/api`, header `Authorization: Bearer <w
 | GET /brands | Brand ID and name list |
 | POST /brands | Create with required name and optional fields below |
 | GET /brands/{b} | Profile, scored items, last 100 activity events, rolling daily brief, totals and group breakdowns |
-| POST /brands/{b} | Update supplied fields only |
+| POST /brands/{b} | Update supplied fields only. Use `goal` for Audience, Sales or Support, and `goals` for an object mapping exact account labels to those values |
 | POST /brands/{b}/discover | Run one public scan with current keywords. Returns added count. Partial imports can survive errors |
 | GET /brands/{b}/items | Scored conversations |
 | POST /brands/{b}/items | Require text and platform. Optional HTTPS url, author, account and numeric reach |
@@ -77,6 +91,7 @@ uv run --with playwright python desk/browser_check.py
 uv run --with playwright python desk/extension_check.py
 uv run --with playwright python desk/discovery_check.py
 uv run --with playwright python desk/connections_check.py
+uv run --with playwright python desk/today_check.py
 ```
 
 The test dashboard runs on a temporary port, uses temporary storage and mocks inference. The connection suite requires the pinned MCP SDK cached by uv. It uses a temporary Codex configuration and replaces all Postiz transport. No browser suite requires a real account or saved profile.

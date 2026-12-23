@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+import adaptive
 import ai
 import bridge
 import client_setup
@@ -23,8 +24,12 @@ import core
 import desktop
 import discovery
 import jobs
+import listening
+import onboarding
 import outcomes
+import planner
 import postiz
+import today
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +50,26 @@ def frontend_url():
 
 def api(method, path, d):
     get = method == "GET"
+    if get and path == "/api/today":
+        return today.queue()
+    health = re.fullmatch(r"/api/brands/([a-f0-9]{32})/listening/health", path)
+    if get and health:
+        with core.database() as db:
+            core.read(db, health[1])
+            return listening.health(db, health[1])
+    if not get and path == "/api/onboarding":
+        return onboarding.suggest(d)
+    feature = re.fullmatch(
+        r"/api/brands/([a-f0-9]{32})/(learning|listening|review|plan)", path
+    )
+    if feature:
+        module = {
+            "learning": adaptive,
+            "listening": listening,
+            "review": today,
+            "plan": planner,
+        }[feature[2]]
+        return module.route(method, feature[1], d)
     if get and path == "/api/mcp":
         return client_setup.info()
     if not get and path == "/api/mcp/probe":
@@ -191,6 +216,11 @@ class Handler(BaseHTTPRequestHandler):
             "/postiz.js": "text/javascript",
             "/connections.js": "text/javascript",
             "/connections.css": "text/css",
+            **{
+                "/" + name + ext: mime
+                for name in ("today", "listening", "onboarding")
+                for ext, mime in ((".css", "text/css"), (".js", "text/javascript"))
+            },
             "/style.css": "text/css",
         }
         if self.command == "GET" and self.path in files:
@@ -302,6 +332,7 @@ if __name__ == "__main__":
         lan = listen(args.lan, 8766, True)
         threading.Thread(target=lan.serve_forever, daemon=True).start()
     threading.Thread(target=jobs.worker, daemon=True).start()
+    threading.Thread(target=jobs.listen_worker, daemon=True).start()
     logger.info("Started local dashboard")
     if args.open:
         webbrowser.open(desktop.launch_url(server.origin, TOKEN))

@@ -8,6 +8,8 @@ from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from threading import BoundedSemaphore
 
+import campaigns
+
 DEFAULT_MODEL = "qwen3.5:9b"
 _SLOT = BoundedSemaphore(1)
 _SCHEMA = {
@@ -158,6 +160,16 @@ def _context(brand, item, edits, mode):
         }
     profile["goal"] = str(mode)[:80]
     rules = _SYSTEM
+    if item.get("original_post"):
+        rules = rules.replace("social replies", "standalone social posts").replace(
+            "Each reply must independently answer the main question",
+            "Each post must independently address the topic",
+        )
+        rules += "\nWrite for a public audience. Do not address or quote any particular customer. No greeting or reply framing."
+    if item.get("goal") in campaigns.GOALS:
+        rules += "\n" + campaigns.GOALS[item["goal"]]
+    if item.get("guidance"):
+        rules += "\n" + item["guidance"]
     if not profile["products"].strip() and not profile["facts"].strip():
         # A business name alone led the model to invent an ordering workflow.
         # Keep the voice but remove that cue when drafting general advice.

@@ -11,6 +11,7 @@ from threading import RLock
 
 import core
 import private_settings
+import ranking
 
 # Only providers with known text-only settings.
 PLATFORMS = {
@@ -370,7 +371,12 @@ def _status(db, brand, item):
             "post": post,
         }
     b = core.read(db, brand)
-    if i["stage"] != "Approved" or not i["draft"] or core.score(b, i)["blocked"]:
+    if (
+        i["stage"] != "Approved"
+        or not i["draft"]
+        or core.score(b, i)["blocked"]
+        or ranking.excluded(i["draft"], b["exclusions"])
+    ):
         return {"status": "unavailable"}
     if i["account"] in _accounts(b):
         for link in _links(db, brand):

@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from http.client import HTTPException
 from threading import Lock
 
+import adaptive
+import campaigns
 import core
 import ranking
 import scrapier
@@ -283,7 +285,7 @@ def route(method, brand, d):
 
 
 def prepare_one(brand):
-    """At most one high-intent item per hourly pass and brand. Never approve."""
+    """At most one fresh goal match per hourly pass and brand. Never approve."""
     with core.database() as db:
         db.execute("BEGIN IMMEDIATE")
         count = rule(db, brand)
@@ -296,6 +298,8 @@ def prepare_one(brand):
             return
         b = core.read(db, brand)
         ranker = ranking.Ranker(b)
+        model = adaptive.model(db, b)
+        handled = campaigns.handled(db)
         candidates = []
         for (raw,) in db.execute(
             """SELECT data FROM items WHERE brand=? AND json_extract(data,'$.stage')='New'
@@ -322,8 +326,13 @@ def prepare_one(brand):
                 or item["draft"]
             ):
                 continue
-            result = ranker.score(item, time.time())
-            if result["high_intent"]:
+            result = campaigns.enrich(b, item, ranker, model, time.time())
+            if (
+                result["priority"]
+                and not result["manual_only"]
+                and campaigns.identity(item) not in handled
+                and (item["account"] or len(campaigns.accounts(b, platform)) <= 1)
+            ):
                 candidates.append((result["score"], item))
         if not candidates:
             return
