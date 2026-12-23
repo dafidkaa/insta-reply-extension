@@ -975,3 +975,5 @@ body.is-sidepanel .popup-resize-handle {
   padding: 4px 10px;
   font-size: 11px;
 }
+.desk-entry { display:block; padding: 9px 14px; color:white; background:#5144c9; font-size:12px; font-weight:600; text-decoration:none; text-align:center; }
+.desk-entry:hover { background:#4338a6; }

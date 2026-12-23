@@ -138,7 +138,7 @@ function render() {
   }
 
   if (page === 6) {
-    a.innerHTML = profile(b);
+    a.innerHTML = voiceSummary(state.learning) + profile(b);
     return;
   }
 
@@ -147,17 +147,8 @@ function render() {
     return;
   }
 
-  const { daily, items } = state;
-
   const intro = [
-    `<section class="strip"><div><small>LAST 24 HOURS</small><h2>${daily.count} new opportunit${daily.count === 1 ? "y" : "ies"}</h2><p>${esc(
-      Object.entries(daily.topics)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 4)
-        .map(([k, n]) => k + " · " + n)
-        .join("   ") || "Add a conversation or check Discovery for matches.",
-    )}</p></div>${daily.top.length ? btn("item" + daily.top[0], "Review top match →") : btn("page1", "Explore discovery →")}</section>`,
-
+    dailyReview(state),
     `<section class="panel"><div class="spread"><h2>Public discovery</h2>${btn("scan", "Check now", "primary")}</div><p>Ask HN · Human writing only · 25 stories · ${b.recurring ? "Hourly" : "On demand"}</p><p>Experimental YouTube and Substack feeds · ${esc(b.feeds || "None configured")}</p><p>Keywords — ${esc(b.keywords || "Add keywords in Brand profile")}</p><details><summary>Other sources · Manual import</summary><p>Paste permitted conversations using ＋ Conversation. Browser adapters are separate. No social accounts are connected here.</p></details></section>`,
 
     "<p>Qualify leads in a conversation and record follow-ups here.</p>",
@@ -169,7 +160,7 @@ function render() {
 
   a.innerHTML =
     intro +
-    `<div class="tools"><input type="search" id="search" placeholder="Search conversations…" aria-label="Search"><select id="filter" aria-label="Filter">${(page === 2 ? ["All leads", "Lead", "Contacted", "Won", "Lost"] : ["All stages", "New", "Draft", "Approved", "Published", "Archived"]).map((v) => option(v)).join("")}</select></div><section id="list"></section>`;
+    `<div class="tools"><input type="search" id="search" placeholder="Search conversations…" aria-label="Search"><select id="filter" aria-label="Filter">${(page === 2 ? ["All leads", "Lead", "Contacted", "Won", "Lost"] : ["All stages", ...(page === 0 ? ["High intent"] : []), "New", "Draft", "Approved", "Published", "Archived"]).map((v) => option(v)).join("")}</select></div><section id="list"></section>`;
 
   $("#search").oninput = list;
   $("#filter").onchange = list;
@@ -186,7 +177,9 @@ function list() {
         .join(" ")
         .toLowerCase()
         .includes(q) &&
-      (f.startsWith("All ") || f === i[page === 2 ? "lead" : "stage"]),
+      (f.startsWith("All ") ||
+        (f === "High intent" && i.high_intent && i.stage === "New") ||
+        f === i[page === 2 ? "lead" : "stage"]),
   );
 
   rows = rows.filter(
@@ -207,7 +200,7 @@ function list() {
       .map((i) =>
         btn(
           "item" + i.id,
-          `<span class="score ${i.score >= 60 ? "high" : ""}">${i.score}</span><div class="copy"><small>${esc([page === 4 ? i.date : "", i.platform, i.author, i.account].filter(Boolean).join("  ·  "))}</small><b>${esc(page === 3 ? i.draft : i.text)}</b><span>${esc(i.tags.join(" · "))} &nbsp; / &nbsp; ${esc(i.topic)}</span></div><span class="badge">${i.blocked ? "Excluded" : page === 2 ? i.lead : i.stage}</span>`,
+          `<span class="score ${i.score >= 60 ? "high" : ""}">${i.score}</span><div class="copy"><small>${esc([page === 4 ? i.date : "", i.platform, i.author, i.account].filter(Boolean).join("  ·  "))}</small><b>${esc(page === 3 ? i.draft : i.text)}</b><span>${esc(i.tags.join(" · "))} &nbsp; / &nbsp; ${esc(i.topic)}</span></div><span class="badge">${i.blocked ? "Excluded" : page === 2 ? i.lead : i.high_intent && i.stage === "New" ? "High intent" : i.stage}</span>`,
           "item",
         ),
       )
@@ -255,7 +248,7 @@ const sections = [
     "creators",
     "Target creators · comma separated",
     "accounts",
-    "Account mappings · one platform and handle per line",
+    "Account mappings · one per line, e.g. X @sample or LinkedIn @sample",
     "feeds",
     "Permitted feeds · youtube:CHANNEL_ID or substack:publication per line",
   ],
@@ -325,7 +318,9 @@ function detail(i) {
     esc(i.platform) + " · " + i.score + "/100",
     `<p class="quote">${esc(i.text)}</p>${i.url ? `<a href="${esc(i.url)}" target="_blank" rel="noreferrer">View source ↗</a>` : ""}
 
- <details><summary>Score breakdown</summary><p>${Object.entries(i.factors)
+ <p>${esc(i.reasons.join(" / "))}</p><details><summary>Score breakdown</summary><p>${Object.entries(
+   i.factors,
+ )
    .map(([k, v]) => k + " +" + v)
    .join(" · ")}</p></details>
 
@@ -343,7 +338,7 @@ function detail(i) {
 
  ${field("notes", "Follow-up notes", i.notes, "area")}
 
- <details><summary>Reported outcomes and costs · USD</summary><div class="grid">${metrics.map((k) => field(k, k.replace("_", " "), i[k], "number")).join("")}</div></details>
+ <details><summary>Reported outcomes and costs · USD</summary>${Outcomes.detail(i)}<div class="grid">${metrics.map((k) => field(k, k.replace("_", " "), i[k], "number")).join("")}</div></details>
 
  <details><summary>Recent activity</summary>${state.history
    .filter((h) => h.item === i.id)
@@ -353,6 +348,7 @@ function detail(i) {
  <button class="primary">Save changes</button></form>`,
   );
 
+  Postiz.item(dialog, state.brand, i, request);
   if (i.stage === "Published") {
     $("[name=draft]").readOnly = true;
     $("[name=stage]").disabled = true;
@@ -374,7 +370,7 @@ function analytics() {
     "roi",
   ];
 
-  return `<p>Lifetime totals · Manually reported outcomes and USD spend · ROI excludes time and hardware</p><div class="stats">${keys.map((k) => `<div class="panel"><small>${k.replace("_", " ").toUpperCase()}</small><h2>${s[k] == null ? "—" : s[k] + (k === "roi" ? "%" : "")}</h2></div>`).join("")}</div>
+  return `${Outcomes.render(state)}<div class="stats">${keys.map((k) => `<div class="panel"><small>${k.replace("_", " ").toUpperCase()}</small><h2>${s[k] == null ? "—" : s[k] + (k === "roi" ? "%" : "")}</h2></div>`).join("")}</div>
 
  ${Object.entries(state.groups)
    .map(
@@ -383,7 +379,7 @@ function analytics() {
          Object.entries(group)
            .map(
              ([v, n]) =>
-               `<details><summary>${esc(v)} · ${n.opportunities} found · ${n.leads} leads · $${n.revenue}</summary><p>${Object.entries(
+               `<details><summary>${esc(v || "Unassigned")} · ${n.opportunities} found · ${n.leads} leads · $${n.revenue}</summary><p>${Object.entries(
                  n,
                )
                  .map(([k, x]) => k + " " + (x ?? "—"))
@@ -403,14 +399,18 @@ async function services() {
 
   service = await request("status");
 
-  a.innerHTML = `<section class="panel"><h3>Ollama · ${service.models.length ? "Online" : "No local models detected"}</h3><p>${service.gpu ? "Automatic GPU offload" : "CPU mode"} · No paid fallback · Costs entered per conversation</p>${state ? `<form id="model">${select("model", "Local model for this brand", ["", ...service.models], state.brand.model)}<p>Blank uses qwen3.5:9b</p><button class="primary">Save model</button></form>` : ""}</section>
+  a.innerHTML = `<section class="panel"><h3>Ollama · ${service.models.length ? "Online" : "No local models detected"}</h3><p>${service.gpu_mode === "auto" ? "Load-aware GPU or CPU" : service.gpu ? "Ollama offload" : "CPU mode"} · No paid fallback · Costs entered per conversation</p>${state ? `<form id="model">${select("model", "Local model for this brand", ["", ...service.models], state.brand.model)}<p>Blank uses qwen3.5:9b</p><button class="primary">Save model</button></form>` : ""}</section>
 
  <section class="panel"><h3>Background jobs</h3><p>${esc(service.worker)} · Backup ${esc(service.backup || "pending")}</p><p>Hourly public discovery is opt-in per brand.</p></section>
 
  <section class="panel"><h3>Postiz</h3>${service.postiz ? btn("postiz", "Read account names") : "Read access disabled"}<p id="accounts"></p></section>`;
+  if (!a.isConnected) return;
+  if (state && service.postizDrafts) Postiz.settings(a, state.brand, request);
+  if (state) extensionSettings(a, state.brand);
 }
 
 async function action(a) {
+  if (a.startsWith("outcomes-")) return Outcomes.action(a);
   if (a === "lock") {
     sessionStorage.removeItem("keyValue");
     location.reload();
@@ -430,6 +430,12 @@ async function action(a) {
     return render();
   }
 
+  if (a === "intent") {
+    $("#filter").value = "High intent";
+    $("#search").value = "";
+    list();
+    return;
+  }
   if (a === "refresh") return load(state?.brand.id);
 
   if (a === "close") return dialog.close();

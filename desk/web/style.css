@@ -505,3 +505,51 @@ summary {
     padding: 10px;
   }
 }
+.daily {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.daily button {
+  white-space: normal;
+  text-align: left;
+  padding: 14px 18px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.daily b {
+  display: block;
+  font-size: 25px;
+  letter-spacing: -0.7px;
+}
+.daily button:first-child b {
+  color: var(--green);
+}
+.daily span {
+  color: var(--muted);
+}
+[aria-label="Pairing code"] {
+  width: 100%;
+  margin-top: 10px;
+  font-family: monospace;
+}
+@media (max-width: 720px) {
+  .daily {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .daily button {
+    padding: 10px 12px;
+  }
+  .panel button {
+    white-space: normal;
+  }
+  .grid {
+    gap: 0 10px;
+  }
+  .panel .spread > *,
+  .panel .row > * {
+    max-width: 100%;
+  }
+}

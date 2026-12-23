@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ReplyDesk · Review</title>
+    <link rel="stylesheet" href="desk.css" />
+    <script defer src="desk.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <strong>ReplyDesk</strong
+        ><a
+          href="http://127.0.0.1:8765/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Dashboard ↗</a
+        >
+      </header>
+      <details id="pairing">
+        <summary>Pair a brand</summary>
+        <p>
+          In the local dashboard, select a brand and open Services to create a
+          one-time code. The connection lasts up to eight hours.
+        </p>
+        <form id="connect">
+          <label
+            >One-time code<input
+              required
+              type="password"
+              id="code"
+              maxlength="24"
+              autocomplete="off" /></label
+          ><button>Connect brand</button>
+        </form>
+      </details>
+      <form id="capture">
+        <h1>Review conversation</h1>
+        <p>
+          Check the destination and selected text. Only include public content
+          you have permission to use.
+        </p>
+        <label>Brand<select required id="brand"></select></label>
+        <div class="row">
+          <label>Platform<select required id="platform"></select></label>
+          <label>Account<select required id="account"></select></label>
+        </div>
+        <label
+          >Selected text<textarea
+            id="selection"
+            maxlength="16000"
+            rows="5"
+            required
+          ></textarea>
+        </label>
+        <label
+          >Source link · optional<input
+            id="source"
+            type="url"
+            placeholder="Public post URL"
+        /></label>
+        <p id="destination"></p>
+        <button>Save to inbox</button>
+      </form>
+      <section hidden id="saved">
+        <small>INBOX</small>
+        <h2 id="summary"></h2>
+        <p id="excerpt"></p>
+        <div id="drafting">
+          <label
+            >Reply goal<select id="goal">
+              <option>Helpful</option>
+              <option>Expertise</option>
+              <option>Support</option>
+              <option>Conversational</option>
+              <option>Product recommendation</option>
+              <option>Follow-up</option>
+            </select></label
+          >
+          <button id="generate">Generate two local replies</button>
+        </div>
+        <section id="choices" hidden>
+          <label
+            >Reply to review<textarea
+              id="reply"
+              rows="5"
+              maxlength="16000"
+            ></textarea>
+          </label>
+          <div id="alternatives"></div>
+          <div class="row">
+            <button id="save">Save edit</button
+            ><button class="light" id="copy">Copy reply</button>
+          </div>
+        </section>
+        <button id="reset" class="light">New conversation</button>
+      </section>
+      <p id="notice" role="status"></p>
+      <footer>
+        Manual publishing only. Replies stay in this brand’s dashboard for
+        approval.
+      </footer>
+      <button class="light" id="forget" hidden>
+        Disconnect selected brand
+      </button>
+    </main>
+  </body>
+</html>

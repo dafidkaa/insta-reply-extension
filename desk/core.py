@@ -2,7 +2,6 @@
 
 import datetime as dt
 import json
-import math
 import os
 import re
 import sqlite3
@@ -14,6 +13,8 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import feeds
+import learning
+import ranking
 
 ROOT = (
     Path(os.environ.get("REPLY_HOME") or os.environ.get("LOCALAPPDATA") or Path.home())
@@ -83,12 +84,8 @@ def clean(data, key, required=False):
     return v.strip()
 
 
-def tokens(value):
-    return [s.strip().casefold() for s in re.split("[,\n]", value) if s.strip()]
-
-
-def matches(text, terms):
-    return [s for s in tokens(terms) if s in text.casefold()]
+tokens = ranking.tokens
+matches = ranking.matches
 
 
 def tracked(b, i):
@@ -118,46 +115,7 @@ def tracked(b, i):
 
 
 def score(b, i):
-    t = i["text"].casefold()
-    hits = matches(t, b["keywords"])
-    rival = matches(t, b["competitors"])
-    tags = []
-    if re.search(r"recommend|looking for|alternative|suggest", t):
-        tags.append("Recommendation")
-    if re.search(r"\b(buy|price|pricing|budget|pay|worth|purchase)\b", t):
-        tags.append("Buying intent")
-    if rival and re.search(r"expensive|broken|hate|slow|cancel|frustrat|issue", t):
-        tags.append("Competitor complaint")
-    if re.search(r"struggl|problem|stuck|help|fail|error", t):
-        tags.append("Problem")
-    if "?" in t or "how to" in t:
-        tags.append("Content question")
-    terms = lambda k: set(re.findall(r"\w{4,}", b[k].casefold())) & set(t.split())
-    if terms("knowledge") or terms("products"):
-        tags.append("Expertise")
-    age = max(0, time.time() - i["created"]) / 3600
-    parts = {
-        "relevance": 30 if hits or rival else 0,
-        "intent": 25
-        if set(tags) & {"Buying intent", "Competitor complaint"}
-        else 18
-        if "Recommendation" in tags
-        else 0,
-        "freshness": round(15 / (1 + age / 24)),
-        "visibility": min(10, int(math.log2(i["reach"] + 1))),
-        "audience": 10
-        if terms("audience") or matches(i["author"], b["creators"])
-        else 0,
-        "value": 10 if "Expertise" in tags else 5 if tags else 0,
-    }
-    return {
-        "tracked": tracked(b, i),
-        "score": sum(parts.values()),
-        "factors": parts,
-        "tags": tags or ["Discussion"],
-        "topic": next(iter(hits or rival), "General"),
-        "blocked": bool(matches(t, b["exclusions"])),
-    }
+    return {"tracked": tracked(b, i)} | ranking.Ranker(b).score(i, time.time())
 
 
 def read(db, brand, item=None):
@@ -297,27 +255,28 @@ def edit(db, b, key, d):
     return store(db, b, i)
 
 
-def generate_reply(brand, key, mode):
+def generate_reply(brand, key, mode, expected=None):
     import ai
 
     with database() as db:
         b, i = read(db, brand), read(db, brand, key)
+        if expected is not None and i != expected:
+            raise ValueError("Conversation changed")
         if (
             re.sub(r"[^a-z]", "", i["platform"].lower())
             in ("hackernews", "hn", "newsycombinatorcom")
             or urlsplit(i["url"]).hostname == "news.ycombinator.com"
         ):
             raise ValueError("Hacker News requires human writing")
-        if score(b, i)["blocked"] or i["stage"] not in ("New", "Draft"):
+        scored = i | score(b, i)
+        if scored["blocked"] or i["stage"] not in ("New", "Draft"):
             raise ValueError("Check brand exclusions and draft status")
-        edits = [
-            r[0]
-            for r in db.execute(
-                "SELECT example FROM history WHERE brand=? AND example<>'' ORDER BY rowid DESC LIMIT 5",
-                (brand,),
-            )
-        ]
-    choices = ai.generate(b, i | score(b, i), edits, mode)
+        samples = learning.references(db, b)
+        edits = learning.select(samples, scored)
+        scored["learning"] = learning.summary(samples)
+    choices = ai.generate(b, scored, edits, mode)
+    if any(ranking.excluded(text, b["exclusions"]) for text in choices):
+        raise ValueError("Drafts withheld due to a brand exclusion.")
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
         if read(db, brand) != b or read(db, brand, key) != i:
@@ -332,7 +291,13 @@ def snapshot(db, b):
         json.loads(r[0])
         for r in db.execute("SELECT data FROM items WHERE brand=?", (b["id"],))
     ]
-    items = sorted((i | score(b, i) for i in rows), key=lambda x: -x["score"])
+    ranker = ranking.Ranker(b)
+    now = time.time()
+    items = sorted(
+        (i | {"tracked": tracked(b, i)} | ranker.score(i, now) for i in rows),
+        key=lambda x: (x["blocked"], -x["score"], not x["high_intent"], -x["created"]),
+    )
+    trends = ranking.trends(items, now)
     history = [
         {"item": k, "at": t, "action": a}
         for k, t, a in db.execute(
@@ -346,7 +311,10 @@ def snapshot(db, b):
 
     def stats(group):
         ids = {i["id"] for i in group}
-        totals = {k: round(sum(i[k] for i in group), 4) for k in METRICS}
+        totals = {
+            k: round(sum(i.get("imported", {}).get(k, i[k]) for i in group), 4)
+            for k in METRICS
+        }
         cost = totals["ai_cost"] + totals["api_cost"]
         leads = sum(i["lead"] != "Unqualified" for i in group)
         return totals | {
@@ -361,7 +329,7 @@ def snapshot(db, b):
         }
 
     groups = {}
-    for key in ("platform", "topic"):
+    for key in ("platform", "topic", "account"):
         buckets = defaultdict(list)
         for i in items:
             buckets[i[key]].append(i)
@@ -369,10 +337,12 @@ def snapshot(db, b):
     recent = {
         h["item"]
         for h in history
-        if h["action"] == "Added" and h["at"] >= time.time() - 86400
+        if h["action"] == "Added" and h["at"] >= now - ranking.DAY
     }
     daily = [i for i in items if i["id"] in recent and not i["blocked"]]
+    open_daily = [i for i in daily if i["stage"] == "New"]
     return {
+        "learning": learning.summary(learning.references(db, b)),
         "brand": b,
         "items": items,
         "history": history[:100],
@@ -380,7 +350,9 @@ def snapshot(db, b):
         "groups": groups,
         "daily": {
             "count": len(daily),
-            "top": [i["id"] for i in daily[:5]],
+            "top": [i["id"] for i in open_daily[:5]],
+            "high_intent": sum(i["high_intent"] for i in items if i["stage"] == "New"),
+            "trends": trends,
             "topics": Counter(i["topic"] for i in daily),
         },
     }

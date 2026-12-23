@@ -6,7 +6,17 @@ The adapter speaks native Ollama over 127.0.0.1 port 11434. It ignores system pr
 
 ## Resource settings
 
-This installation already had a GPU workload leaving less than 4 GiB free. CPU is the conservative default with six inference threads. For acceleration when the GPU has headroom, set `$env:REPLYDESK_GPU = '1'` in PowerShell before starting ReplyDesk to allow automatic Ollama offload. Verify placement with `ollama ps`. Remove the variable and restart to revert. The adapter limits concurrency to one generation per process and requests model unload after each reply pair. Each request uses a 4096-token context and at most 320 output tokens. Large or multilingual inputs can exceed context despite character caps.
+CPU is the default with six inference threads. Choose a policy in the same PowerShell session that starts the dashboard. Restart the service after any change.
+
+| PowerShell setting | Behavior |
+| --- | --- |
+| `$env:REPLYDESK_GPU = 'auto'` | Before each generation, allow Ollama to offload when one NVIDIA GPU reports less than 20% utilization and free VRAM of at least 1.25 times the model size plus 2 GiB. |
+| `$env:REPLYDESK_GPU = '1'` | Let Ollama determine placement without the resource check. |
+| `$env:REPLYDESK_GPU = '0'` | Request CPU execution. This is also the default when unset. |
+
+Auto mode queries the system copy of `nvidia-smi` once per draft pair. It falls back to CPU on missing, busy, multiple or unrecognized GPUs and after a two-second probe timeout. A memory estimate cannot reserve VRAM or predict competing workloads. Check actual model placement with `ollama ps`. The app does not retry failed generation automatically on another device.
+
+The adapter limits concurrency to one generation per process and requests model unload after each reply pair. Each request uses a 4096-token context and at most 320 output tokens. Large or multilingual inputs can exceed context despite character caps.
 
 ## Synthetic smoke benchmark
 
@@ -23,6 +33,6 @@ Ollama reported 6.1 GB and 6.4 GB respectively on CPU. GPU memory use stayed at 
 
 ## Review and privacy
 
-Keep only shareable facts in knowledge, one complete FAQ per line. The adapter ranks lines by token overlap and includes up to 1400 characters. It uses up to three recent approved replies for style. No training or shared application prompt cache occurs. Social text is isolated in a user message. The model has no tools. The parser rejects malformed, duplicate, empty, HTML-like and common URL-bearing responses. Prompt injection, unsupported claims and indirect disclosures are still possible. Check every draft, including product details, implied features, names and links, before using it. Treat local inference logs as private.
+Keep only shareable facts in knowledge, one complete FAQ per line. The adapter ranks lines by token overlap and includes up to 1400 characters. It uses up to three relevant approved examples for style. See [ranking and personalization](RANKING.md) for what qualifies and how to remove a sample. No training or shared application prompt cache occurs. Social text is isolated in a user message. The model has no tools. The parser rejects malformed, duplicate, empty, HTML-like and common URL-bearing responses. Prompt injection, unsupported claims and indirect disclosures are still possible. Check every draft, including product details, implied features, names and links, before using it. Treat local inference logs as private.
 
-Run `python -m unittest desk.test_ai` from the repository root for offline tests.
+Run `python -m unittest discover -s desk` from the repository root for offline tests. The placement tests use simulated telemetry.

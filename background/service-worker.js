@@ -204,6 +204,17 @@ function registerContextMenus() {
         contexts: ['editable', 'selection']
       });
       chrome.contextMenus.create({
+        id: 'replydesk-capture',
+        parentId: 'instareply-root',
+        title: 'Review selection in ReplyDesk',
+        contexts: ['selection'],
+        documentUrlPatterns: ['https://*.x.com/*', 'https://*.twitter.com/*', 'https://*.reddit.com/*',
+          'https://*.linkedin.com/*','https://*.youtube.com/*','https://*.facebook.com/*',
+          'https://*.instagram.com/*','https://*.threads.com/*','https://*.threads.net/*',
+          'https://*.bsky.app/*','https://*.substack.com/*','https://*.pinterest.com/*',
+          'https://*.producthunt.com/*','https://*.tiktok.com/*']
+      });
+      chrome.contextMenus.create({
         id: 'instareply-open-dialog',
         parentId: 'instareply-root',
         title: '✨ Refine / Reply with Page Context (Open Assistant)',
@@ -251,6 +262,28 @@ if (typeof chrome !== 'undefined' && chrome.contextMenus?.onClicked) {
     if (!tab?.id || excludedPage(info.pageUrl || tab.url) ||
         (info.frameUrl && excludedPage(info.frameUrl))) return;
     const menuId = String(info.menuItemId || '');
+    if (menuId === 'replydesk-capture') {
+      // Only a browser gesture can send a selection to this isolated review window.
+      if (info.frameId || !info.selectionText || !info.pageUrl) return;
+      const key = 'deskSelection-' + crypto.randomUUID();
+      const page = new URL(info.pageUrl);
+      const safe = new URL(page.origin + page.pathname);
+      if (page.hostname.endsWith('youtube.com')) {
+        for (const field of ['v', 'lc']) {
+          if (page.searchParams.has(field)) safe.searchParams.set(field, page.searchParams.get(field));
+        }
+      }
+      await chrome.storage.session.set({ [key]: {
+        text: info.selectionText.slice(0, 16000), url: safe.href, at: Date.now()
+      } });
+      try {
+        await chrome.windows.create({ type: 'popup', width: 510, height: 760,
+          url: chrome.runtime.getURL('popup/desk.html#' + key) });
+      } catch {
+        await chrome.storage.session.remove(key);
+      }
+      return;
+    }
     const isTonePick = menuId.startsWith('instareply-tone-');
     const selectedTone = isTonePick ? menuId.replace('instareply-tone-', '') : null;
     const isQuick = menuId === 'instareply-quick-refine' || isTonePick;

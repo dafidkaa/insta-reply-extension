@@ -17,8 +17,11 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 import ai
+import bridge
 import core
 import jobs
+import outcomes
+import postiz
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +48,15 @@ def integrations():
 
 def api(method, path, d):
     get = method == "GET"
+    if path.endswith("/outcomes"):
+        return outcomes.route(method, path, d)
+    if path.startswith("/api/postiz/"):
+        return postiz.api(method, path, d)
+    pairing = re.fullmatch(r"/api/brands/([a-f0-9]{32})/extension", path)
+    if pairing:
+        return bridge.manage(
+            pairing[1], "status" if get else core.clean(d, "action", True)
+        )
     if get and path == "/api/status":
         try:
             models = ai.models()
@@ -52,7 +64,9 @@ def api(method, path, d):
             models = []
         return jobs.status | {
             "models": models,
+            "postizDrafts": postiz.enabled(),
             "postiz": bool(os.getenv("REPLY_POSTIZ_KEY")),
+            "gpu_mode": ai.gpu_mode(),
             "gpu": os.getenv("REPLYDESK_GPU") == "1",
         }
     if get and path == "/api/postiz":
@@ -109,21 +123,34 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_request(self):
         origin = self.server.origin
-        if (
-            self.headers.get("Host") != origin.split("//")[1]
-            or self.headers.get("Origin", origin) != origin
-            or self.headers.get("Sec-Fetch-Site", "none") not in ("none", "same-origin")
-        ):
+        extension_request = self.path.startswith("/bridge/")
+        caller = self.headers.get("Origin", "")
+        if self.headers.get("Host") != origin.split("//")[1]:
+            return self.send(403, {})
+        if extension_request:
+            if (
+                self.command != "POST"
+                or self.client_address[0] != "127.0.0.1"
+                or not origin.startswith("http://127.0.0.1:")
+                or not bridge.accepts(caller)
+            ):
+                return self.send(403, {"error": "Use the local ReplyDesk extension"})
+        elif self.headers.get("Origin", origin) != origin or self.headers.get(
+            "Sec-Fetch-Site", "none"
+        ) not in ("none", "same-origin"):
             return self.send(403, {})
         files = {
             "/": "text/html",
             "/app.js": "text/javascript",
+            "/review.js": "text/javascript",
+            "/outcomes.js": "text/javascript",
+            "/postiz.js": "text/javascript",
             "/style.css": "text/css",
         }
         if self.command == "GET" and self.path in files:
             file = Path(__file__).parent / "web" / (self.path[1:] or "index.html")
             return self.send(200, file.read_bytes(), files[self.path])
-        if not hmac.compare_digest(
+        if not extension_request and not hmac.compare_digest(
             self.headers.get("Authorization", "").encode(), ("Bearer " + TOKEN).encode()
         ):
             return self.send(401, {"error": "Enter your workspace key"})
@@ -137,7 +164,16 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(n)) if n else {}
             if not isinstance(data, dict):
                 return self.send(400, {"error": "Expected object"})
-            result = api(self.command, self.path, data)
+            if extension_request:
+                result = bridge.dispatch(
+                    self.path, caller, self.headers.get("Authorization", ""), data
+                )
+            else:
+                result = api(self.command, self.path, data)
+        except PermissionError as e:
+            if extension_request:
+                return self.send(403, {"error": str(e)})
+            return self.send(403, {"error": "Access denied"})
         except (ValueError, RuntimeError) as e:
             return self.send(400, {"error": str(e)})
         except Exception as e:  # noqa: BLE001 - sanitize unexpected failures at the HTTP boundary
