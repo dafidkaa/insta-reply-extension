@@ -1,0 +1,196 @@
+"""ReplyDesk REST and static server. Run with python desk/server.py."""
+
+import argparse
+import hmac
+import ipaddress
+import json
+import logging
+import os
+import re
+import secrets
+import ssl
+import threading
+import webbrowser
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+
+import ai
+import core
+import jobs
+
+logger = logging.getLogger(__name__)
+
+
+def integrations():
+    key = os.environ.get("REPLY_POSTIZ_KEY")
+    if not key:
+        raise ValueError("Postiz read access is disabled")
+    conn = HTTPConnection("127.0.0.1", 4007, timeout=5)
+    try:
+        conn.request(
+            "GET", "/api/public/v1/integrations", headers={"Authorization": key}
+        )
+        res = conn.getresponse()
+        if res.status != 200:
+            raise RuntimeError("Check Postiz endpoint and API key")
+        return [
+            {"name": i["name"], "platform": i["identifier"]}
+            for i in json.loads(res.read(1000000))
+        ]
+    finally:
+        conn.close()
+
+
+def api(method, path, d):
+    get = method == "GET"
+    if get and path == "/api/status":
+        try:
+            models = ai.models()
+        except RuntimeError:
+            models = []
+        return jobs.status | {
+            "models": models,
+            "postiz": bool(os.getenv("REPLY_POSTIZ_KEY")),
+            "gpu": os.getenv("REPLYDESK_GPU") == "1",
+        }
+    if get and path == "/api/postiz":
+        return integrations()
+    m = re.fullmatch(
+        r"/api/brands(?:/([a-f0-9]{32})(?:/(discover|items)(?:/([a-f0-9]{32})(/generate)?)?)?)?",
+        path,
+    )
+    if not m:
+        raise ValueError("Unknown route")
+    brand, action, item, generate = m.groups()
+    if not get and generate and action == "items":
+        return core.generate_reply(brand, item, core.clean(d, "mode") or "Helpful")
+    if not get and action == "discover" and not item:
+        return {"added": jobs.discover(brand)}
+    with core.database() as db:
+        db.execute("BEGIN" if get else "BEGIN IMMEDIATE")
+        if not brand:
+            return core.brands(db) if get else core.save_brand(db, d)
+        b = core.read(db, brand)
+        if not action:
+            return core.snapshot(db, b) if get else core.save_brand(db, d, brand)
+        if action == "items" and not generate:
+            if get:
+                return (
+                    core.read(db, brand, item)
+                    if item
+                    else core.snapshot(db, b)["items"]
+                )
+            return core.edit(db, b, item, d) if item else core.add(db, b, d)
+    raise ValueError("Unknown action")
+
+
+class Handler(BaseHTTPRequestHandler):
+    timeout = 15
+
+    def log_message(self, *args):
+        pass
+
+    def send(self, status, data, mime="application/json"):
+        body = data if isinstance(data, bytes) else json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",
+        )
+        self.end_headers()
+        self.wfile.write(body)
+
+    def handle_request(self):
+        origin = self.server.origin
+        if (
+            self.headers.get("Host") != origin.split("//")[1]
+            or self.headers.get("Origin", origin) != origin
+            or self.headers.get("Sec-Fetch-Site", "none") not in ("none", "same-origin")
+        ):
+            return self.send(403, {})
+        files = {
+            "/": "text/html",
+            "/app.js": "text/javascript",
+            "/style.css": "text/css",
+        }
+        if self.command == "GET" and self.path in files:
+            file = Path(__file__).parent / "web" / (self.path[1:] or "index.html")
+            return self.send(200, file.read_bytes(), files[self.path])
+        if not hmac.compare_digest(
+            self.headers.get("Authorization", "").encode(), ("Bearer " + TOKEN).encode()
+        ):
+            return self.send(401, {"error": "Enter your workspace key"})
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+            if not 0 <= n <= 1000000 or (
+                self.command == "POST"
+                and self.headers.get_content_type() != "application/json"
+            ):
+                raise ValueError("Expected JSON up to 1 MB")
+            data = json.loads(self.rfile.read(n)) if n else {}
+            if not isinstance(data, dict):
+                return self.send(400, {"error": "Expected object"})
+            result = api(self.command, self.path, data)
+        except (ValueError, RuntimeError) as e:
+            return self.send(400, {"error": str(e)})
+        except Exception as e:  # noqa: BLE001 - sanitize unexpected failures at the HTTP boundary
+            logger.warning("Request failed: %s", type(e).__name__)
+            return self.send(
+                503, {"error": "Operation unavailable. Check local service logs."}
+            )
+        self.send(200, result)
+
+    do_GET = do_POST = handle_request
+
+
+def listen(host, port, tls=False):
+    http = ThreadingHTTPServer((host, port), Handler)
+    if tls:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(core.ROOT / "cert.pem", core.ROOT / "key.pem")
+        http.socket = ctx.wrap_socket(http.socket, server_side=True)
+    http.origin = ("https" if tls else "http") + f"://{host}:{http.server_port}"
+    return http
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--lan")
+    parser.add_argument("--open", action="store_true")
+    args = parser.parse_args()
+    core.setup()
+    logging.basicConfig(
+        level=logging.INFO,
+        handlers=[
+            RotatingFileHandler(core.ROOT / "app.log", maxBytes=500000, backupCount=3)
+        ],
+    )
+    keyfile = core.ROOT / "access.txt"
+    if not keyfile.exists():
+        with keyfile.open("x") as f:
+            f.write(secrets.token_urlsafe(32))
+    TOKEN = keyfile.read_text().strip()
+    if len(TOKEN) < 40 or not TOKEN.isascii():
+        raise SystemExit("Check access.txt")
+    server = listen("127.0.0.1", int(os.environ.get("REPLY_PORT", "8765")))
+    if args.lan:
+        addr = ipaddress.IPv4Address(args.lan)
+        if not any(
+            addr in ipaddress.ip_network(n)
+            for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+        ):
+            raise ValueError("Private IPv4 required")
+        lan = listen(args.lan, 8766, True)
+        threading.Thread(target=lan.serve_forever, daemon=True).start()
+    threading.Thread(target=jobs.worker, daemon=True).start()
+    logger.info("Started local dashboard")
+    if args.open:
+        webbrowser.open(server.origin + "/")
+    server.serve_forever()

@@ -1,3 +1,7 @@
+# ReplyDesk local companion
+
+On this branch, run `python desk/server.py --open` for the multi-brand dashboard. See [setup](docs/SETUP.md), [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md) and [extension audit](docs/EXTENSION.md). The original extension below has a separate browser profile configuration. It does not import the companion database.
+
 <p align="center">
   <img src="promo/promo-marquee-1440x560.png" alt="InstaReply AI Banner" width="100%">
 </p>
@@ -192,8 +196,6 @@ insta-reply-extension/
 │   ├── popup.html             # Extension settings UI with provider combobox
 │   ├── popup.css              # Settings popup styling
 │   └── popup.js               # Settings controller & API connection testing
-├── rules/
-│   └── rules.json             # Declarative net request rules for CORS stripping
 ├── test/
 │   ├── automated-tests.js     # Automated test suite (15 suites, 60+ tests)
 │   ├── browser-test-runner.html # Headless Chrome DOM integration test harness

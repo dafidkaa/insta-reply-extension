@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## Unreleased on codex/multibrand
+
+- Added ReplyDesk with independent brand profiles, scored inbox, local Ollama drafts, human approval, pipeline, calendar, analytics, REST and optional MCP.
+- Added Ask HN research, experimental channel and newsletter feeds, SQLite backups and Windows startup options.
+- Restricted extension model rules, credential access, packaging and script injection. Fixed Windows and Chromium fixture checks. See docs/EXTENSION.md for remaining limitations.
+
 ## [1.4.4] - 2026-11-30
 
 ### Added

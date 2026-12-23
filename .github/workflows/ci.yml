@@ -2,9 +2,9 @@ name: CI Tests
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, codex/multibrand ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, codex/multibrand ]
 
 jobs:
   test:
@@ -21,3 +21,7 @@ jobs:
 
       - name: Validate Test Suite
         run: node test/automated-tests.js
+      - name: Check local dashboard
+        run: |
+          node --check desk/web/app.js
+          python3 -m unittest discover -s desk

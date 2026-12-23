@@ -1,0 +1,100 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["mcp==1.30.0"]
+# ///
+"""End-to-end test against an isolated HTTP server, stdio process and fake AI."""
+
+import secrets
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+try:
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+except ModuleNotFoundError:
+    if __name__ == "__main__":
+        raise SystemExit("Run uv run --script desk/test_mcp.py")
+    ClientSession = None
+
+
+@unittest.skipIf(ClientSession is None, "Run uv run --script desk/test_mcp.py")
+class MCPTest(unittest.IsolatedAsyncioTestCase):
+    async def test_stdio(self):
+        import core
+        import server
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(core, "ROOT", root / "ReplyDeskData"))
+        self.enterContext(
+            patch.object(server, "TOKEN", secrets.token_urlsafe(32), create=True)
+        )
+        self.enterContext(
+            patch.object(server.ai, "generate", return_value=["First", "Second"])
+        )
+        core.setup()
+        key = core.ROOT / "access.txt"
+        key.write_text(server.TOKEN)
+        http = self.enterContext(server.listen("127.0.0.1", 0))
+        port = http.server_port
+        http.origin = f"http://127.0.0.1:{port}"
+        threading.Thread(target=http.serve_forever, daemon=True).start()
+        self.addCleanup(http.shutdown)
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=[str(Path(__file__).with_name("mcp_server.py"))],
+            env={"REPLY_HOME": str(root), "REPLY_PORT": str(port)},
+        )
+        async with stdio_client(params) as streams, ClientSession(*streams) as client:
+            await client.initialize()
+            self.assertEqual(
+                {t.name for t in (await client.list_tools()).tools},
+                {
+                    "save_brand",
+                    "list_brands",
+                    "add_opportunity",
+                    "generate_draft",
+                    "search_opportunities",
+                    "analytics",
+                },
+            )
+
+            async def invoke(name, error=False, **kwargs):
+                result = await client.call_tool(name, kwargs)
+                self.assertEqual(result.isError, error, str(result))
+                self.assertNotIn(server.TOKEN, str(result))
+                return result.structuredContent
+
+            a = (
+                await invoke(
+                    "save_brand", profile={"name": "A", "knowledge": "private"}
+                )
+            )["id"]
+            b = (await invoke("save_brand", profile={"name": "B"}))["id"]
+            await invoke("save_brand", brand_id=a, profile={"keywords": "test"})
+            await invoke("save_brand", True, brand_id=a, profile={"recurring": True})
+            self.assertNotIn("private", str(await invoke("list_brands")))
+            item = await invoke(
+                "add_opportunity", brand_id=a, platform="Manual", text="test?"
+            )
+            self.assertEqual(
+                (await invoke("search_opportunities", brand_id=b))["opportunities"], []
+            )
+            results = await invoke("search_opportunities", brand_id=a, query="test")
+            self.assertEqual(results["opportunities"][0]["id"], item["id"])
+            await invoke("generate_draft", True, brand_id=b, item_id=item["id"])
+            reply = await invoke("generate_draft", brand_id=a, item_id=item["id"])
+            self.assertEqual(reply["stage"], "Draft")
+            self.assertEqual(
+                (await invoke("analytics", brand_id=a))["analytics"]["drafted"], 1
+            )
+            await invoke("analytics", True, brand_id="../status")
+            key.write_text(secrets.token_urlsafe(32))
+            await invoke("list_brands", True)
+
+
+if __name__ == "__main__":
+    unittest.main()
