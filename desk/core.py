@@ -48,6 +48,24 @@ METRICS = [
     "ai_cost",
     "api_cost",
 ]
+PLATFORMS = (
+    "X",
+    "Instagram",
+    "Facebook Pages",
+    "Facebook",
+    "Threads",
+    "Reddit",
+    "YouTube Studio",
+    "YouTube",
+    "LinkedIn",
+    "TikTok",
+    "Pinterest",
+    "Product Hunt",
+    "Hacker News",
+    "Substack",
+    "Bluesky",
+    "Other",
+)
 STAGES = ["New", "Draft", "Approved", "Published", "Archived"]
 LEADS = ["Unqualified", "Lead", "Contacted", "Won", "Lost"]
 
@@ -151,6 +169,56 @@ def save_brand(db, body, key=None):
     return b
 
 
+def account_platform(account):
+    # Longest first so "Facebook Pages" and "YouTube Studio" stay distinct.
+    return next(
+        (p for p in PLATFORMS if account.casefold().startswith(p.casefold() + " ")), ""
+    )
+
+
+def check_account(brand, item):
+    account = item["account"]
+    if not account:
+        return
+    if account not in map(str.strip, brand["accounts"].splitlines()):
+        raise ValueError("Choose an account from this brand")
+    platform = account_platform(account)
+    if platform and platform.casefold() != item["platform"].casefold():
+        raise ValueError("Choose an account for this platform")
+
+
+def change_account(db, brand, data, linked):
+    labels = list(
+        dict.fromkeys(x.strip() for x in brand["accounts"].splitlines() if x.strip())
+    )
+    if data.get("action") == "add":
+        platform = clean(data, "platform", True)
+        name = clean(data, "name", True)
+        label = platform + " " + name
+        if (
+            platform not in PLATFORMS
+            or account_platform(label) != platform
+            or len(name) > 250
+            or not name.isprintable()
+            or "://" in name
+        ):
+            raise ValueError("Use a profile name or handle on a single line.")
+        if label.casefold() in {x.casefold() for x in labels}:
+            raise ValueError("This account is already on the brand.")
+        labels.append(label)
+    elif data.get("action") == "remove":
+        label = clean(data, "account", True)
+        if label in linked:
+            raise ValueError("Unlink the Postiz channel first.")
+        if label not in labels:
+            raise ValueError("Account changed. Refresh first.")
+        labels.remove(label)
+    else:
+        raise ValueError("Choose add or remove.")
+    result = save_brand(db, {"accounts": "\n".join(labels)}, brand["id"])
+    return {"accounts": result["accounts"]}
+
+
 def event(db, i, action, example=""):
     db.execute(
         "INSERT INTO history VALUES(?,?,?,?,?)",
@@ -179,8 +247,7 @@ def add(db, b, d, created=None, *, source="Manual", unknown_time=False):
         k: clean(d, k, k in ("platform", "text"))
         for k in ("platform", "author", "text", "url", "account")
     }
-    if i["account"] and i["account"] not in map(str.strip, b["accounts"].splitlines()):
-        raise ValueError("Choose an account from this brand")
+    check_account(b, i)
     if i["url"] and (
         urlsplit(i["url"]).scheme != "https" or not urlsplit(i["url"]).hostname
     ):
@@ -219,12 +286,8 @@ def edit(db, b, key, d):
     for k in ("draft", "stage", "lead", "date", "notes", "account"):
         if k in d:
             i[k] = clean(d, k)
-    if (
-        i["account"]
-        and i["account"] != before["account"]
-        and i["account"] not in map(str.strip, b["accounts"].splitlines())
-    ):
-        raise ValueError("Choose an account from this brand")
+    if i["account"] != before["account"]:
+        check_account(b, i)
     if i["date"]:
         dt.date.fromisoformat(i["date"])
     if i["stage"] not in STAGES or i["lead"] not in LEADS:

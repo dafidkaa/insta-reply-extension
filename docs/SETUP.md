@@ -1,13 +1,28 @@
 # Running ReplyDesk
 
-From the checkout on Windows, run `python desk/server.py --open` with Python 3.11 or newer. The dashboard uses the Python standard library. The original Chrome extension is optional. No Docker setup is required.
+Use Python 3.11 or newer. From the checkout, run `python desk/desktop.py` to open the dashboard. It starts the service if necessary. On Windows, run `./desk/shortcut.ps1` once in PowerShell to create **dist/Open ReplyDesk.lnk**. Double-click the shortcut for later visits. Keep it on your own PC. The dashboard itself requires only the Python standard library.
 
-1. Open [the dashboard](http://127.0.0.1:8765/). Enter the key from `%LOCALAPPDATA%\ReplyDeskData\access.txt`. Use Lock to forget it in this tab. The service binds to loopback by default. Keep the key out of URLs, logs, screenshots and Git.
-2. Create a brand. Add one account label per line such as `X @sample`. Labels are local mappings. Store shareable FAQ facts one per line. Separate keywords, competitor names, creators and literal exclusion terms with commas. Use an HTTPS website to enable tracked links.
-3. [Pair the browser extension](BRIDGE.md) from Services or add a permitted conversation manually. The ReplyDesk link inside the extension opens its own local review flow. The older extension popup still has separate provider settings.
-4. [Configure Discovery](DISCOVERY.md). Ask HN uses the public API. Optional feeds include [YouTube Atom](https://developers.google.com/youtube/data/guides/push_notifications) via `youtube:CHANNEL_ID`, [Substack](https://support.substack.com/hc/en-us/articles/360038239391-Is-there-an-RSS-feed-for-my-publication) via `substack:publication` and approved public video comments via `youtube-comments:VIDEO_ID`. One per line, up to 20. The Scrapier importer accepts already authorized results offline. Live REST searches require separate configuration and confirmation.
-5. Choose an installed local Ollama model under Services. See [AI settings](AI.md). Open an item, choose a goal, generate or write a reply, edit and save. Generation replaces unapproved copy. Hacker News requires entirely human writing. Set Approved after checking the exact text. Copy manually. Mark Published only after independent verification. Record visits, conversions and expenses under outcomes or [import CSV totals](OUTCOMES.md). The calendar is a dated agenda.
-6. [Postiz integration](POSTIZ.md) is optional. Read access requires the server-side `REPLY_POSTIZ_KEY`. Draft export additionally requires `REPLY_POSTIZ_DRAFTS=1`, explicit channel mapping, saved approval and a second confirmation. Exports create independent Postiz drafts. They do not reply to threads or publish.
+1. Choose **Create brand**. Only the name is required. Each new brand opens in **Connections**. On a narrow screen, use **Menu** to change pages.
+2. Choose any connections below. All are optional. **Go to inbox** opens the brand's conversations.
+3. Choose **Add conversation** and paste a permitted post or question. Select the matching platform and account. Use **Generate replies** or write your own. Select a suggestion and edit it. Generating replaces unapproved copy. Hacker News requires entirely human writing.
+4. Choose **Approve reply** after checking the exact text. Copy it manually or preview a supported Postiz draft. Approval never publishes. Record Published only after verifying a post yourself. Track results under outcomes or [import CSV totals](OUTCOMES.md).
+5. Fill in **Brand profile** when ready. Store shareable FAQ facts one per line. Separate keywords, competitor names, creators and literal exclusion terms with commas. Use an HTTPS website to enable tracked links. [Configure Discovery](DISCOVERY.md) for public feeds or authorized Scrapier imports. Hourly checks and draft preparation are opt-in.
+
+## Connections
+
+| Open | What to do |
+| --- | --- |
+| Social accounts | Add a platform and handle for manual tracking, or import a channel from Postiz. Manual labels do not sign in or sync messages. |
+| [Postiz](POSTIZ.md) | Choose **Open Postiz settings**, paste the API key and choose **Connect Postiz**. Use **Add to brand** for the selected channel. Text draft export requires a separate opt-in and confirmation. |
+| [Local AI](AI.md) | Choose an installed Ollama text model. **Test AI** generates a sample on this computer without using your brand data. **Save model** applies your choice to this brand. |
+| [AI assistants (MCP)](MCP.md) | **Test MCP** checks the server and authentication. **Connect Codex** asks before editing local settings. Restart Codex to load it. Other local clients can use the generated JSON or TOML. |
+| [Browser extension](BRIDGE.md) | Add an account, load the unpacked extension, then copy and paste a one-time pairing code into its ReplyDesk window. The original popup retains separate provider settings. |
+
+## Unlock and lock
+
+The shortcut and `python desk/server.py --open` use short-lived, single-use desktop sign-in links. A link expires after 60 seconds. Its fragment is cleared on arrival. The tab receives a temporary session that ends after 12 hours, on Lock or on server restart. Reopen the shortcut to sign in again. Avoid sharing links or browser sessions.
+
+You can also run `python desk/server.py` in the foreground and open [the dashboard](http://127.0.0.1:8765/). Enter the key from `%LOCALAPPDATA%\ReplyDeskData\access.txt`. Use **Lock** to forget a manually entered key in this tab. The service binds to loopback by default. Keep the key out of URLs, logs, screenshots and Git.
 
 ## Operation
 
@@ -25,7 +40,14 @@ Use the exact base `http://127.0.0.1:8765/api`, header `Authorization: Bearer <w
 | Method and path | Behavior |
 | --- | --- |
 | GET /status | Worker state, latest backup date, installed local models and flags |
-| GET /postiz | Optional owner-wide account names and providers |
+| POST /ai/test | Generate a fixed synthetic example with the specified local `model` or the default. Returns a sample and elapsed seconds |
+| GET /mcp | Desktop only. Read registration status and local client JSON and TOML |
+| POST /mcp/probe | Desktop only. Verify the pinned server, tools and health resource |
+| POST /mcp/install | Desktop only. Requires `confirm` set to `connect-codex`. Test and register this local server |
+| GET /postiz | Optional owner-wide account names and providers from the configured Postiz service |
+| GET /postiz/setup | Local connection settings without the key or a channel request |
+| POST /postiz/setup | Desktop only. See [Postiz](POSTIZ.md) for connect, check, drafts and disconnect |
+| POST /brands/{b}/accounts | Add with `action` set to `add`, `platform` and `name`. Remove with `action` set to `remove` and the full `account` label. Unlink Postiz first. |
 | GET /brands | Brand ID and name list |
 | POST /brands | Create with required name and optional fields below |
 | GET /brands/{b} | Profile, scored items, last 100 activity events, rolling daily brief, totals and group breakdowns |
@@ -45,7 +67,7 @@ See [local MCP instructions](MCP.md) for client integration.
 
 ## Verification
 
-Run the following from the repository root. Set CHROME_BIN to an installed Chromium executable for both browser suites, or provision the Playwright browser separately. The optional MCP test is skipped by base unittest when its SDK is absent. The isolated uv command runs it with the pinned SDK.
+Run the following from the repository root. Set CHROME_BIN to an installed Chromium executable for the browser suites, or provision the Playwright browser separately. The optional MCP test is skipped by base unittest when its SDK is absent. The isolated uv command runs it with the pinned SDK.
 
 ```powershell
 npm.cmd test
@@ -54,6 +76,7 @@ uv run --script desk/test_mcp.py
 uv run --with playwright python desk/browser_check.py
 uv run --with playwright python desk/extension_check.py
 uv run --with playwright python desk/discovery_check.py
+uv run --with playwright python desk/connections_check.py
 ```
 
-The test dashboard runs on a temporary port, uses temporary storage and mocks inference. The browser test requires no real account, saved profile or external website.
+The test dashboard runs on a temporary port, uses temporary storage and mocks inference. The connection suite requires the pinned MCP SDK cached by uv. It uses a temporary Codex configuration and replaces all Postiz transport. No browser suite requires a real account or saved profile.

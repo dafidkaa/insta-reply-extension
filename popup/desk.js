@@ -79,7 +79,7 @@ function destination() {
   el("destination").textContent = !active
     ? "Select a paired brand."
     : !el("account").value
-      ? "Choose a mapped account. Add missing accounts in Brand profile."
+      ? "Choose an account. Add profiles in Connections under Social accounts."
       : "Save to " + active.name + "  /  " + el("account").value;
 }
 async function choose() {

@@ -10,15 +10,17 @@ import re
 import secrets
 import ssl
 import threading
+import time
 import webbrowser
-from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 import ai
 import bridge
+import client_setup
 import core
+import desktop
 import discovery
 import jobs
 import outcomes
@@ -27,28 +29,59 @@ import postiz
 logger = logging.getLogger(__name__)
 
 
-def integrations():
-    key = os.environ.get("REPLY_POSTIZ_KEY")
-    if not key:
-        raise ValueError("Postiz read access is disabled")
-    conn = HTTPConnection("127.0.0.1", 4007, timeout=5)
+def frontend_url():
+    # Browser links only. The Postiz client always calls the loopback API.
     try:
-        conn.request(
-            "GET", "/api/public/v1/integrations", headers={"Authorization": key}
-        )
-        res = conn.getresponse()
-        if res.status != 200:
-            raise RuntimeError("Check Postiz endpoint and API key")
-        return [
-            {"name": i["name"], "platform": i["identifier"]}
-            for i in json.loads(res.read(1000000))
-        ]
-    finally:
-        conn.close()
+        value = os.getenv("REPLY_POSTIZ_FRONTEND") or (
+            core.ROOT / "postiz-url.txt"
+        ).read_text(encoding="utf-8-sig")
+        value = value.strip().rstrip("/")
+        if re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?", value):
+            return value
+    except (OSError, UnicodeError):
+        pass
+    return "http://127.0.0.1:4007"
 
 
 def api(method, path, d):
     get = method == "GET"
+    if get and path == "/api/mcp":
+        return client_setup.info()
+    if not get and path == "/api/mcp/probe":
+        return client_setup.probe()
+    if not get and path == "/api/mcp/install":
+        if d.get("confirm") != "connect-codex":
+            raise ValueError("Confirm the Codex configuration change first.")
+        return client_setup.install()
+    if not get and path == "/api/ai/test":
+        model = core.clean(d, "model") or ai.DEFAULT_MODEL
+        start = time.monotonic()
+        replies = ai.generate(
+            {
+                "name": "Sample print studio",
+                "model": model,
+                "knowledge": "Customers can request one printed proof on the chosen paper before approving a run.",
+            },
+            {
+                "text": "How can I check the colors of a poster before printing a whole batch?",
+                "platform": "Other",
+            },
+            [],
+            "Helpful",
+        )
+        return {
+            "model": model,
+            "sample": replies[0],
+            "seconds": round(time.monotonic() - start, 1),
+        }
+    accounts = re.fullmatch(r"/api/brands/([a-f0-9]{32})/accounts", path)
+    if accounts and not get:
+        with core.database() as db:
+            db.execute("BEGIN IMMEDIATE")
+            brand = core.read(db, accounts[1])
+            return core.change_account(
+                db, brand, d, postiz.linked_accounts(db, accounts[1])
+            )
     sources = re.fullmatch(r"/api/brands/([a-f0-9]{32})/discovery", path)
     if sources:
         return discovery.route(method, sources[1], d)
@@ -66,15 +99,19 @@ def api(method, path, d):
             models = ai.models()
         except RuntimeError:
             models = []
+        connection = postiz.info()
         return jobs.status | {
+            "defaultModel": ai.DEFAULT_MODEL,
+            "platforms": core.PLATFORMS,
+            "capture": list(bridge.SITES),
             "models": models,
-            "postizDrafts": postiz.enabled(),
-            "postiz": bool(os.getenv("REPLY_POSTIZ_KEY")),
+            "postizDrafts": connection["drafts"],
+            "postiz": connection["connected"],
             "gpu_mode": ai.gpu_mode(),
             "gpu": os.getenv("REPLYDESK_GPU") == "1",
         }
     if get and path == "/api/postiz":
-        return integrations()
+        return postiz.integrations()
     m = re.fullmatch(
         r"/api/brands(?:/([a-f0-9]{32})(?:/(discover|items)(?:/([a-f0-9]{32})(/generate)?)?)?)?",
         path,
@@ -152,15 +189,34 @@ class Handler(BaseHTTPRequestHandler):
             "/discovery.js": "text/javascript",
             "/outcomes.js": "text/javascript",
             "/postiz.js": "text/javascript",
+            "/connections.js": "text/javascript",
+            "/connections.css": "text/css",
             "/style.css": "text/css",
         }
         if self.command == "GET" and self.path in files:
             file = Path(__file__).parent / "web" / (self.path[1:] or "index.html")
             return self.send(200, file.read_bytes(), files[self.path])
-        if not extension_request and not hmac.compare_digest(
-            self.headers.get("Authorization", "").encode(), ("Bearer " + TOKEN).encode()
+        local = self.client_address[0] == "127.0.0.1" and origin.startswith(
+            "http://127.0.0.1:"
+        )
+        owner_only = self.path.startswith(("/api/mcp", "/api/desktop/")) or (
+            self.path == "/api/postiz/setup" and self.command == "POST"
+        )
+        if owner_only and not local:
+            return self.send(
+                403, {"error": "Open ReplyDesk on the host PC for this step."}
+            )
+        auth = self.headers.get("Authorization", "")
+        bearer = auth[7:] if auth.startswith("Bearer ") else ""
+        unlock = self.path == "/api/desktop/session" and self.command == "POST"
+        if not (
+            extension_request
+            or unlock
+            or hmac.compare_digest(bearer.encode(), TOKEN.encode())
+            or local
+            and desktop.active(bearer)
         ):
-            return self.send(401, {"error": "Enter your workspace key"})
+            return self.send(401, {"error": "Unlock ReplyDesk again on this device."})
         try:
             n = int(self.headers.get("Content-Length", "0"))
             if not 0 <= n <= 1000000 or (
@@ -171,7 +227,20 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(n)) if n else {}
             if not isinstance(data, dict):
                 return self.send(400, {"error": "Expected object"})
-            if extension_request:
+            if unlock:
+                result = desktop.redeem(bearer, TOKEN)
+            elif self.path == "/api/desktop/lock" and self.command == "POST":
+                result = desktop.lock(bearer)
+            elif self.path == "/api/desktop/links" and self.command == "GET":
+                root = Path(__file__).resolve().parents[1]
+                extension = root / "dist" / "ReplyDesk-extension"
+                result = {
+                    "postiz": frontend_url(),
+                    "extension": str(
+                        extension if (extension / "manifest.json").is_file() else root
+                    ),
+                }
+            elif extension_request:
                 result = bridge.dispatch(
                     self.path, caller, self.headers.get("Authorization", ""), data
                 )
@@ -235,5 +304,5 @@ if __name__ == "__main__":
     threading.Thread(target=jobs.worker, daemon=True).start()
     logger.info("Started local dashboard")
     if args.open:
-        webbrowser.open(server.origin + "/")
+        webbrowser.open(desktop.launch_url(server.origin, TOKEN))
     server.serve_forever()

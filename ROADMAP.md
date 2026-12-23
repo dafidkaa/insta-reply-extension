@@ -16,6 +16,12 @@
 - [x] [Standalone Postiz draft exports](docs/POSTIZ.md), [UTM CSV imports](docs/OUTCOMES.md), account breakdowns and stale item protection.
 - [x] [Windows private HTTPS preflight](docs/MOBILE.md) and optional [GPU availability check](docs/AI.md).
 
+## Simplified setup
+
+- [x] Reusable Windows launcher, short-lived desktop sign-in, name-only brand creation and mobile menu.
+- [x] A single Connections page for profile labels, browser pairing, local AI samples, [MCP verification and Codex registration](docs/MCP.md), [Postiz setup and channel import](docs/POSTIZ.md).
+- [x] Isolated desktop and phone-width Chromium tests, temporary Codex config, real stdio negotiation and simulated Postiz authorization, channel selection and draft export.
+
 ## Next milestones
 
 1. **Validate sources with permission.** Use an authorized public video and a small sample per approved provider. Compare published times, duplicates, quota, cost and retention rules. Verify the local Postiz version with an explicitly authorized test channel. No current live-account tests. GetXAPI remains unevaluated in production.

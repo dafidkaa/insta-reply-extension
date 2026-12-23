@@ -1,0 +1,343 @@
+/* Workspace onboarding and connection settings */
+.square,
+.connection-head,
+.connection-actions,
+.connect-intro,
+.connection-line,
+.manual-fields,
+.model-fields {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.square {
+  padding: 12px;
+}
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.steps li {
+  position: relative;
+  padding-left: 46px;
+  counter-increment: step;
+}
+.steps li + li {
+  margin-top: 22px;
+}
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--accent);
+  background: var(--tint);
+  border-radius: 50%;
+  font-weight: 600;
+}
+.steps li p {
+  margin: 2px 0;
+}
+.first-inbox p {
+  margin-bottom: 20px;
+}
+.connect-intro,
+.account-hint {
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+.connect-intro p {
+  margin: 0;
+}
+.connect-intro strong {
+  color: var(--ink);
+}
+main:has(.connections) header {
+  margin-bottom: 6px;
+}
+.connections {
+  border-radius: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.connection + .connection {
+  border-top: 1px solid var(--line);
+}
+.connection-head {
+  width: 100%;
+  border: none;
+  padding: 24px;
+  border-radius: 0;
+  white-space: normal;
+  text-align: left;
+  gap: 18px;
+}
+.connection-head:hover,
+.connection-head[aria-expanded="true"] {
+  background: var(--bg);
+  color: var(--ink);
+}
+.connection-head:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+.connection-head > svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.connection-head[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+.symbol {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--tint);
+  color: var(--accent);
+}
+.symbol svg {
+  width: 23px;
+  height: 23px;
+}
+.description {
+  flex: 1;
+  min-width: 0;
+}
+.description b {
+  font-size: 17px;
+  letter-spacing: -0.3px;
+  font-weight: 650;
+}
+.description span,
+.connection-line span {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  margin-top: 3px;
+}
+.connection-state {
+  color: var(--accent);
+  font-weight: 600;
+}
+.connections .ready {
+  color: var(--green);
+}
+.connections .ready::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  margin: 0 7px 2px 0;
+}
+.connection-head + div {
+  padding: 4px 60px 24px 84px;
+}
+.connection-body {
+  font-size: 14px;
+}
+.connection-body[inert] {
+  opacity: 0.72;
+}
+.connection h3 {
+  margin-top: 20px;
+  font-size: 16px;
+}
+.connection-actions {
+  flex-wrap: wrap;
+  margin: 16px 0 8px;
+  gap: 12px;
+  color: var(--muted);
+}
+.connection-body a {
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+.connection-body a svg {
+  vertical-align: middle;
+  width: 15px;
+  height: 15px;
+}
+.connection-body li {
+  margin: 12px 0;
+}
+.connection-body li button {
+  margin: 6px 0;
+  padding: 6px 10px;
+}
+.connection-body ol {
+  padding-left: 18px;
+}
+.connection-body input[type="checkbox"] {
+  flex: none;
+  height: 18px;
+  width: 18px;
+}
+.connection-body input[type="password"] {
+  max-width: 520px;
+}
+.connection-body pre {
+  background: var(--bg);
+  padding: 14px;
+  white-space: pre-wrap;
+  font-size: 13px;
+}
+.connection-line {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0;
+}
+.connection-line > div {
+  min-width: 0;
+}
+.manual-fields,
+.model-fields {
+  align-items: end;
+  flex-wrap: wrap;
+}
+.manual-fields label,
+.model-fields label {
+  flex: 1 1 155px;
+  margin: 8px 0 0;
+}
+.manual-fields label:nth-child(2) {
+  flex-grow: 2;
+}
+.model-fields label {
+  max-width: 410px;
+  flex-basis: 230px;
+}
+.model-fields .connection-actions {
+  margin: 0;
+}
+.connection-body form {
+  margin: 16px 0 0;
+}
+.connection-body form p {
+  margin-top: 10px;
+}
+.connection [role="status"]:empty {
+  display: none;
+}
+.connection [role="status"] {
+  padding: 12px 14px;
+  margin: 18px 0 0;
+  background: var(--mint);
+  color: var(--green);
+  border-radius: 8px;
+}
+.connection [role="status"].problem {
+  color: #932325;
+  background: #fff0ed;
+}
+[data-theme="dark"] .connection [role="status"].problem {
+  color: #ffd7ce;
+  background: #562727;
+}
+#background {
+  margin: 18px 0;
+  font-size: 13px;
+}
+#pairing:not(:empty) {
+  margin: 16px 0;
+}
+#pairing input {
+  max-width: 380px;
+  margin: 6px 8px 6px 0;
+}
+#connect-browser [data-cmd="revoke"] {
+  margin-top: 14px;
+}
+@media (max-width: 1020px) {
+  .connection-head {
+    padding: 20px 16px;
+    gap: 12px;
+  }
+  .connection-head + div {
+    padding: 4px 20px 20px;
+  }
+}
+@media (max-width: 600px) {
+  header {
+    gap: 8px;
+  }
+  header button {
+    padding: 9px 10px;
+  }
+  header .row {
+    gap: 6px;
+  }
+  .connection-head {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr) 18px;
+    gap: 5px 10px;
+    padding: 16px 12px;
+  }
+  .symbol {
+    grid-row: 1/3;
+    align-self: start;
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+  .symbol svg {
+    width: 20px;
+    height: 20px;
+  }
+  .description b {
+    font-size: 16px;
+  }
+  .connection-state {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .connection-head > svg {
+    grid-column: 3;
+    grid-row: 1/3;
+  }
+  .connection-head + div {
+    padding: 4px 14px 18px;
+  }
+  .connection-actions {
+    gap: 8px;
+  }
+  .connection-body button {
+    white-space: normal;
+  }
+  .connection-body .row {
+    flex-wrap: nowrap;
+  }
+  .connection-line {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .connection-line > div {
+    flex: 1 1 130px;
+  }
+  .manual-fields label,
+  .model-fields label {
+    flex-basis: 100%;
+  }
+  .manual-fields button {
+    width: 100%;
+  }
+  .model-fields .connection-actions {
+    margin-top: 4px;
+  }
+  .center {
+    margin: 8vh 14px;
+  }
+  .tools input {
+    width: 50%;
+  }
+}

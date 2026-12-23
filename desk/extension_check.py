@@ -45,7 +45,8 @@ def check(ctx, origin, brand):
     dashboard.goto(origin)
     dashboard.get_by_label("Workspace key").fill(server.TOKEN)
     dashboard.get_by_text("Unlock", exact=True).click()
-    dashboard.get_by_text("Services", exact=True).click()
+    dashboard.get_by_text("Connections", exact=True).click()
+    dashboard.locator("[data-open=browser]").click()
     dashboard.get_by_text("Create pairing code", exact=True).click()
     code = dashboard.get_by_label("Pairing code").input_value()
     with ctx.expect_page() as page:

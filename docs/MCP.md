@@ -1,19 +1,31 @@
 # ReplyDesk MCP for local clients
 
-The optional bridge runs as a child process over standard input and output. It talks only to the loopback dashboard at `127.0.0.1` and opens no network listener. It uses the official Python MCP SDK pinned in the script. The dashboard itself needs no MCP dependencies.
+## Connect from this PC
 
-1. Start `python desk/server.py` from the repository root as the same Windows user.
-2. With Python 3.11+ and uv on PATH, run `uv run --script desk/test_mcp.py` to resolve dependencies in an isolated uv environment and exercise the bridge. The first run may download packages. The test starts its own temporary server, uses synthetic brands and substitutes the model. It does not touch the running workspace.
-3. For a trusted local Codex client, use a configuration like this in your private config, replacing the example path with the absolute path to the checkout. Use the full path to uv.exe if the client does not inherit PATH.
+1. Open **Connections → AI assistants (MCP)** in the unlocked desktop dashboard.
+2. Select **Test MCP**. ReplyDesk starts the pinned local server using uv offline, negotiates a real MCP session, checks all six tools and authenticates a read of `replydesk://health`. This checks the dashboard connection without reading any brand records, generating drafts or contacting social services.
+3. For Codex, select **Connect Codex** and confirm. The installer retests the bridge, then adds a single `[mcp_servers.replydesk]` section to the current user's Codex configuration. Restart the client and open a fresh conversation. The dashboard can check the registration on disk. Ask your client to list ReplyDesk brands to verify the client loaded it.
+4. For another trusted local client, open **Other AI clients**. Copy the generated JSON or TOML and merge the ReplyDesk entry into your client settings. Keep other servers intact. The snippet uses absolute paths unique to this machine. Keep it private.
 
-```toml
-[mcp_servers.replydesk]
-command = "uv"
-args = ["run", "--script", "C:/path/to/ReplyDesk/desk/mcp_server.py"]
-tool_timeout_sec = 220
+The [Codex configuration format](https://developers.openai.com/codex/mcp/) supports custom startup and tool timeouts. The generated entry gives the server 30 seconds to start and tools up to 220 seconds to run. The server communicates with the client over standard input and output and contacts only the local dashboard. The configuration supplies the local data directory parent and port. The bridge reads access.txt at runtime. Never paste the workspace key into a client configuration or prompt.
+
+## Troubleshooting
+
+- **Test fails.** Start the dashboard as the same Windows user and check that Python 3.11+ and uv are installed. For a fresh install with no cached dependencies, run `uv run --script desk/mcp_server.py --check` from the checkout root to fetch the pinned SDK and perform the same health check. Set REPLY_HOME and REPLY_PORT in that shell only if you customized them at startup. Use **Test MCP** again. The dashboard probe and generated registration run offline.
+- **Existing entry differs.** The installer leaves existing entries intact, including disabled ones. Compare your current entry to the generated TOML. Check the user config under CODEX_HOME, normally `~/.codex/config.toml`, and any project-specific overrides or administrator restrictions.
+- **Undo.** Remove only the ReplyDesk section from your user config and restart Codex. When modifying an existing file the installer keeps its previous bytes in a sibling `config.toml.replydesk-*.bak` file. Treat this backup like the original, as it can contain other clients' credentials. Restore an entire backup only if no subsequent changes need preserving.
+- **Timed out while writing.** Check the dashboard before retrying. A server may finish after a client timeout.
+
+## Isolated verification
+
+Run `uv run --offline --script desk/test_mcp.py` for the six tool contracts. For the setup and health checks, use PowerShell from the repository root after uv has cached the SDK.
+
+```powershell
+$env:REPLY_TEST_STDIO = '1'
+python -m unittest discover -s desk -p test_client_setup.py
 ```
 
-For offline use, warm the actual server environment once with `uv run --script desk/mcp_server.py` and stop it with Ctrl+C. Then insert `"--offline"` between `"run"` and `"--script"`. Keep `REPLY_HOME` and `REPLY_PORT` consistent with the dashboard if customized. The default port is 8765. The process reads the current key from `ReplyDeskData/access.txt` under the dashboard data parent. Never include the key in config, prompts or tool arguments. A client timeout can leave a completed write behind. Check the dashboard before retrying.
+These tests use temporary Codex configuration files, a fixture dashboard and a synthetic workspace key. They exercise the actual stdio handshake and verify that an incorrect key fails.
 
 ## Available operations
 

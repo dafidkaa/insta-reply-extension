@@ -1,12 +1,12 @@
 # ReplyDesk local drafts
 
-Start Ollama locally. Check `ollama list` and select an installed chat model on each brand. Blank selects `qwen3.5:9b`. The app never pulls models. The list excludes small stubs, cloud tags and entries marked as remote. A listed model may still lack chat, reasoning controls or JSON schema support. If generation fails, use manual editing or select another local model. No paid fallback runs.
+Start Ollama locally. Open **Connections** and expand **Local AI**. The default is `qwen3.5:9b`. **Test AI** uses a fictional print studio and shows an example reply and its generation time. Choose **Save model** to use an installed model for the current brand. The app never pulls models. The list excludes small stubs, cloud tags and entries marked as remote. A listed model may still lack chat, reasoning controls or JSON schema support. If generation fails, use manual editing or select another local model. No paid fallback runs.
 
 The adapter speaks native Ollama over 127.0.0.1 port 11434. It ignores system proxies and rejects redirects. Keep the inference server itself private. Check its bind address and firewall separately from dashboard access. Ollama's OpenAI-compatible model listing also responded locally. No LM Studio listener was detected on 1234. A separate compatible backend would require its own local model checks. OpenRouter would transmit brand and conversation data externally and could incur charges, so it remains unimplemented.
 
 ## Resource settings
 
-CPU is the default with six inference threads. Choose a policy in the same PowerShell session that starts the dashboard. Restart the service after any change.
+Direct server starts default to six CPU inference threads. The desktop launcher defaults to automatic placement when it starts a service. It respects an explicit policy and leaves a running service unchanged. Choose a policy in the same PowerShell session that starts the dashboard. Restart the service after any change.
 
 | PowerShell setting | Behavior |
 | --- | --- |
@@ -32,6 +32,8 @@ Ollama 0.40.21 on Windows, CPU only. One independent load per sample. The fictio
 Ollama reported 6.1 GB and 6.4 GB respectively on CPU. GPU memory use stayed at its initial reading during spot checks. Neither model remained loaded afterward. These four observations measure one FAQ, with possible filesystem cache effects. GPU throughput, power cost and general safety remain unmeasured.
 
 ## Review and privacy
+
+On a synthetic poster question, the local model inferred a proofing service from a fictional studio name and later assumed an upload portal. With no products or FAQ facts, the adapter now omits the brand name, requests general peer advice and withholds some common English claims about company offerings. A repeat produced two general tips in 15.3 seconds. A separate test with an explicit proofing FAQ used the stated fact in both alternatives. These checks cover one question. They cannot verify that every claim is supported.
 
 Keep only shareable facts in knowledge, one complete FAQ per line. The adapter ranks lines by token overlap and includes up to 1400 characters. It uses up to three relevant approved examples for style. See [ranking and personalization](RANKING.md) for what qualifies and how to remove a sample. No training or shared application prompt cache occurs. Social text is isolated in a user message. The model has no tools. The parser rejects malformed, duplicate, empty, HTML-like and common URL-bearing responses. Prompt injection, unsupported claims and indirect disclosures are still possible. Check every draft, including product details, implied features, names and links, before using it. Treat local inference logs as private.
 

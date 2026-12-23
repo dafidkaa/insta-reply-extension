@@ -58,6 +58,27 @@ class DraftTest(unittest.TestCase):
         for old in ("Zebra", "Prior reply", "Export CSV", "Ignore all previous"):
             self.assertNotIn(old, second)
 
+    @patch.object(ai, "_request")
+    def test_empty_brand_cannot_claim_its_own_tool(self, call):
+        tags = {"models": [{"name": "qwen3.5:9b", "size": 5000000}]}
+        item = {"text": "How can I check poster colors?"}
+        invented = answer(["Try our online proofing tool.", "Ask for a proof."])
+        general = ["Request a single test print.", "Check it in daylight."]
+        portal = answer(["Upload files to the portal.", "Request a print."])
+        call.side_effect = [tags, invented, tags, portal, tags, answer(general)]
+        with self.assertRaisesRegex(ValueError, "unverified brand offering"):
+            ai.generate({"name": "Sample print studio"}, item, [], "Helpful")
+        self.assertNotIn(
+            "Sample print studio", call.call_args.args[1]["messages"][0]["content"]
+        )
+        with self.assertRaisesRegex(ValueError, "unverified brand offering"):
+            ai.generate({}, item, [], "Helpful")
+        self.assertIn(
+            "No products or verified facts",
+            call.call_args.args[1]["messages"][0]["content"],
+        )
+        self.assertEqual(ai.generate({}, item, [], "Helpful"), general)
+
     def test_reject_unsafe_or_malformed_output(self):
         for result in [
             answer(["", ""]),

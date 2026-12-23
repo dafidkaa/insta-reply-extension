@@ -131,6 +131,15 @@ nav button {
   margin: 3px 0;
   padding: 12px 14px;
 }
+#menu {
+  display: none;
+}
+#profile summary {
+  font-size: 17px;
+}
+#toast {
+  pointer-events: none;
+}
 nav small {
   display: block;
   margin: 32px 14px 12px;
@@ -300,28 +309,6 @@ a {
 .welcome p {
   margin-bottom: 24px;
 }
-.art {
-  padding: 60px 24px;
-  border-radius: 22px;
-  background:
-    radial-gradient(circle at 75% 12%, #9a86ff, transparent 65%), #4536bc;
-  transform: rotate(2deg);
-}
-.art div {
-  background: white;
-  color: #352a80;
-  border-radius: 16px 16px 16px 3px;
-  width: fit-content;
-  padding: 14px;
-  font-weight: 600;
-  box-shadow: 0 10px 25px #21155c33;
-}
-.art div + div {
-  margin: 16px 0 0 auto;
-  background: #c9f8e9;
-  color: #10534b;
-  border-radius: 16px 16px 3px 16px;
-}
 label {
   display: block;
   font-weight: 600;
@@ -429,22 +416,40 @@ summary {
     position: static;
     width: auto;
     display: grid;
-    grid-template-columns: 1fr minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 12px;
     padding: 14px;
     border: 0;
     border-bottom: 1px solid var(--line);
   }
+  aside .row {
+    grid-column: 1/-1;
+  }
+  #menu {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  #menu[aria-expanded="false"] ~ nav,
+  #menu[aria-expanded="false"] ~ footer {
+    display: none;
+  }
   nav {
     grid-column: 1/-1;
-    display: flex;
-    overflow: auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 4px;
   }
   nav button {
     width: auto;
-    padding: 9px 12px;
+    white-space: normal;
+    text-align: left;
+    margin: 0;
+    padding: 11px 9px;
     gap: 7px;
+  }
+  nav button svg {
+    flex-shrink: 0;
   }
   nav small,
   footer .dot {
@@ -452,6 +457,7 @@ summary {
   }
   footer {
     grid-column: 1/-1;
+    margin-top: 0;
   }
   main {
     margin: 0;
@@ -465,9 +471,6 @@ summary {
   .welcome {
     grid-template-columns: 1fr;
     padding: 24px;
-  }
-  .art {
-    padding: 30px 14px;
   }
   header {
     margin-bottom: 16px;

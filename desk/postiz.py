@@ -7,8 +7,10 @@ import re
 import sqlite3
 import time
 from http.client import HTTPConnection, HTTPException
+from threading import RLock
 
 import core
+import private_settings
 
 # Only providers with known text-only settings.
 PLATFORMS = {
@@ -26,19 +28,73 @@ UNCERTAIN = (
 )
 
 
+LABELS = {
+    "x": "X",
+    "linkedin": "LinkedIn",
+    "linkedin-page": "LinkedIn",
+    "facebook": "Facebook Pages",
+    "threads": "Threads",
+    "bluesky": "Bluesky",
+    "youtube": "YouTube",
+    "reddit": "Reddit",
+    "tiktok": "TikTok",
+    "instagram": "Instagram",
+    "instagram-standalone": "Instagram",
+    "pinterest": "Pinterest",
+}
+
+# One organization per server process. Changes serialize with channel verification
+# and draft export to prevent an in-flight handoff from switching credentials.
+_LOCK = RLock()
+_SESSION = {}
+
+
+def _config():
+    managed = os.environ.get("REPLY_POSTIZ_KEY")
+    if managed:
+        return managed, os.getenv("REPLY_POSTIZ_DRAFTS") == "1", "environment"
+    if core.ROOT in _SESSION:
+        return *_SESSION[core.ROOT], "session"
+    try:
+        if private_settings.file().exists():
+            key, drafts = private_settings.read()
+            return key, drafts, "windows"
+    except (OSError, ValueError, TypeError, RuntimeError):
+        return "", False, "unavailable"
+    return "", False, "off"
+
+
+def info():
+    with _LOCK:
+        key, drafts, mode = _config()
+        return {
+            "connected": bool(key),
+            "drafts": drafts,
+            "saved": mode == "windows",
+            "managed": mode == "environment",
+            "windows": os.name == "nt",
+            "error": "Reconnect Postiz to replace an unreadable saved key."
+            if mode == "unavailable"
+            else "",
+        }
+
+
 def enabled():
-    return (
-        bool(os.environ.get("REPLY_POSTIZ_KEY"))
-        and os.getenv("REPLY_POSTIZ_DRAFTS") == "1"
-    )
+    return info()["drafts"]
 
 
-def _request(payload=None):
-    if not enabled():
-        raise ValueError("Postiz draft integration is disabled")
+def _request(payload=None, *, candidate=None):
+    if candidate is None:
+        key, drafts, _ = _config()
+        if not key or (payload is not None and not drafts):
+            raise ValueError("Postiz connection or draft export is disabled")
+    else:
+        key = candidate
+        if payload is not None:
+            raise ValueError("Cannot write during validation")
     conn = HTTPConnection("127.0.0.1", 4007, timeout=8)
     try:
-        headers = {"Authorization": os.environ["REPLY_POSTIZ_KEY"]}
+        headers = {"Authorization": key}
         if payload is None:
             conn.request("GET", "/api/public/v1/integrations", headers=headers)
         else:
@@ -48,40 +104,137 @@ def _request(payload=None):
             )
         res = conn.getresponse()
         if res.status not in (200, 201):
-            raise RuntimeError("Postiz request refused")
+            if payload is not None:
+                raise RuntimeError(UNCERTAIN)
+            reason = {
+                401: "Postiz rejected this key. Copy the full key from Postiz settings.",
+                403: "Postiz denied access. Check the key and organization.",
+                404: "Postiz API missing. Check the local installation on port 4007.",
+                429: "Postiz rate limit reached. Try again later.",
+            }
+            raise RuntimeError(
+                reason.get(
+                    res.status,
+                    "Postiz did not accept the request. Check the local service.",
+                )
+            )
         raw = res.read(1_000_001)
         if len(raw) > 1_000_000:
-            raise RuntimeError("Postiz response too large")
+            raise ValueError("Response too large")
         rows = json.loads(raw)
         if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
-            raise RuntimeError("Unexpected Postiz response")
+            raise ValueError("Unexpected response")
         return rows
-    except (OSError, ValueError, HTTPException, RuntimeError) as exc:
+    except (OSError, HTTPException) as exc:
         raise RuntimeError(
-            UNCERTAIN if payload else "Check Postiz read access"
+            UNCERTAIN
+            if payload
+            else "Start Postiz on this PC at port 4007 and try again."
         ) from exc
+    except ValueError:
+        raise RuntimeError(
+            UNCERTAIN
+            if payload
+            else "Unexpected Postiz response. Check the local API version."
+        ) from None
     finally:
         conn.close()
 
 
-def _channels():
+def integrations():
+    """Compatibility list for older REST clients, using the active workspace key."""
+    with _LOCK:
+        return [
+            {"name": row["name"], "platform": row["identifier"]}
+            for row in _request()
+            if isinstance(row.get("name"), str)
+            and isinstance(row.get("identifier"), str)
+        ]
+
+
+def _available(candidate=None):
     channels = []
-    for row in _request():
+    for row in _request(candidate=candidate):
         provider = row.get("identifier")
         key = row.get("id")
         name = row.get("name")
         if (
             row.get("disabled") is not False
             or not isinstance(provider, str)
-            or provider not in PROVIDERS
+            or provider not in LABELS
             or not isinstance(key, str)
             or not ID.fullmatch(key)
             or not isinstance(name, str)
             or not name.strip()
+            or len(name) > 250
+            or len(name.splitlines()) > 1
+            or not name.isprintable()
         ):
             continue
-        channels.append({"id": key, "name": name, "provider": provider})
+        channels.append(
+            {
+                "id": key,
+                "name": name.strip(),
+                "provider": provider,
+                "platform": LABELS[provider],
+                "draftable": provider in PROVIDERS,
+            }
+        )
     return channels
+
+
+def _channels():
+    return [
+        {k: c[k] for k in ("id", "name", "provider")}
+        for c in _available()
+        if c["draftable"]
+    ]
+
+
+def _save(key, drafts, remember):
+    try:
+        if remember:
+            private_settings.save(key, drafts)
+            _SESSION.pop(core.ROOT, None)
+        else:
+            private_settings.forget()
+            if key:
+                _SESSION[core.ROOT] = (key, drafts)
+            else:
+                _SESSION.pop(core.ROOT, None)
+    except OSError:
+        raise RuntimeError(
+            "Could not update the private Postiz connection. Check local file permissions."
+        ) from None
+
+
+def _configure(method, data):
+    if method == "GET":
+        return info()
+    if method != "POST":
+        raise ValueError("Unsupported request")
+    action = data.get("action")
+    if action == "check":
+        return info() | {"channels": _available()}
+    if info()["managed"]:
+        raise ValueError("This connection is managed by server environment settings.")
+    if action == "connect":
+        key = core.clean(data, "key", True)
+        if not re.fullmatch(r"[!-~]{1,4096}", key):
+            raise ValueError("Paste only the Postiz API key.")
+        channels = _available(key)
+        _save(key, data.get("drafts") is True, data.get("remember") is True)
+        return info() | {"channels": channels}
+    if action == "drafts" and type(data.get("drafts")) is bool:
+        key, _, mode = _config()
+        if not key:
+            raise ValueError("Connect Postiz first.")
+        _save(key, data["drafts"], mode == "windows")
+        return info()
+    if action == "disconnect":
+        _save("", False, False)
+        return info()
+    raise ValueError("Unknown Postiz setup action")
 
 
 def _setup(db):
@@ -103,6 +256,11 @@ def _links(db, brand):
     ]
 
 
+def linked_accounts(db, brand):
+    _setup(db)
+    return {link["account"] for link in _links(db, brand)}
+
+
 def _accounts(b):
     return {
         account.strip() for account in b["accounts"].splitlines() if account.strip()
@@ -115,6 +273,53 @@ def _verify(channel):
         raise ValueError(
             "Channel unavailable or changed. Reload channels and verify the destination."
         )
+
+
+def _import(brand, data):
+    key = core.clean(data, "id", True)
+    name = core.clean(data, "name", True)
+    provider = core.clean(data, "provider", True)
+    channels = [c for c in _available() if c["id"] == key]
+    if (
+        len(channels) != 1
+        or channels[0]["name"] != name
+        or channels[0]["provider"] != provider
+    ):
+        raise ValueError("Channel changed. Refresh the list and choose again.")
+    account = LABELS[provider] + " " + name
+    with core.database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        b = core.read(db, brand)
+        link = db.execute(
+            "SELECT brand,account,provider,name FROM postiz_links WHERE integration=?",
+            (key,),
+        ).fetchone()
+        if link:
+            if link[0] != brand:
+                raise ValueError(
+                    "That channel is linked to another brand. Unlink it there first."
+                )
+            if link[2:] != (provider, name):
+                raise ValueError("Channel changed. Unlink and reconnect it first.")
+            account = link[1]
+        else:
+            if db.execute(
+                "SELECT 1 FROM postiz_links WHERE brand=? AND account=?",
+                (brand, account),
+            ).fetchone():
+                account += " (" + key + ")"
+            try:
+                db.execute(
+                    "INSERT INTO postiz_links VALUES(?,?,?,?,?)",
+                    (brand, account, key, provider, name),
+                )
+            except sqlite3.IntegrityError:
+                raise ValueError("Choose a unique account label.") from None
+        if account not in _accounts(b):
+            core.save_brand(
+                db, {"accounts": (b["accounts"] + "\n" + account).strip()}, brand
+            )
+        return {"account": account, "links": _links(db, brand)}
 
 
 def _link(brand, action, data):
@@ -133,6 +338,9 @@ def _link(brand, action, data):
                 (brand, account, key),
             )
         else:
+            platform = core.account_platform(account)
+            if platform and provider not in PLATFORMS.get(platform.casefold(), set()):
+                raise ValueError("Choose a Postiz channel for the same platform.")
             if account not in _accounts(b):
                 raise ValueError("Choose a saved brand account")
             try:
@@ -237,13 +445,21 @@ def _export(brand, item, data):
 
 
 def api(method, path, data):
+    with _LOCK:
+        if path == "/api/postiz/setup":
+            return _configure(method, data)
+        return _brand_api(method, path, data)
+
+
+def _brand_api(method, path, data):
     match = re.fullmatch(
-        r"/api/postiz/([a-f0-9]{32})(?:/(channels|map|unmap|[a-f0-9]{32}))?", path
+        r"/api/postiz/([a-f0-9]{32})(?:/(channels|map|unmap|import|[a-f0-9]{32}))?",
+        path,
     )
     if not match:
         raise ValueError("Unknown Postiz route")
     brand, action = match.groups()
-    if not enabled():
+    if not enabled() and action not in (None, "import", "unmap"):
         if method == "GET" and action and len(action) == 32:
             return {"status": "disabled"}
         raise ValueError("Postiz draft integration is disabled")
@@ -257,6 +473,8 @@ def api(method, path, data):
                 return _channels()
             if len(action) == 32:
                 return _status(db, brand, action)
+    if method == "POST" and action == "import":
+        return _import(brand, data)
     if method == "POST" and action in ("map", "unmap"):
         return _link(brand, action, data)
     if method == "POST" and action and len(action) == 32:

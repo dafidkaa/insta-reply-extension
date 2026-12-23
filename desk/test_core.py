@@ -141,7 +141,7 @@ class Workspace(unittest.TestCase):
     def test_postiz_read_only(self):
         with (
             patch.dict(os.environ, {"REPLY_POSTIZ_KEY": "fixture"}),
-            patch.object(server, "HTTPConnection") as conn,
+            patch.object(server.postiz, "HTTPConnection") as conn,
         ):
             response = conn.return_value.getresponse.return_value
             response.status = 200

@@ -10,7 +10,7 @@ const pages = [
   "Calendar",
   "Analytics",
   "Brand profile",
-  "Services",
+  "Connections",
 ];
 
 const paths = [
@@ -54,12 +54,14 @@ function field(k, l, v = "", type = "text", ph = "") {
 let token = sessionStorage.keyValue || "",
   brands = [],
   state,
-  service = {},
   page = 0,
   timer,
   current,
   generation = 0;
 
+const ticket = new URLSearchParams(location.hash.slice(1)).get("unlock");
+const desktop =
+  location.hostname === "127.0.0.1" && location.protocol === "http:";
 history.replaceState(null, "", "/");
 
 document.documentElement.dataset.theme = localStorage.theme || "light";
@@ -74,11 +76,11 @@ function toast(t) {
   timer = setTimeout(() => (el.textContent = ""), 6000);
 }
 
-async function request(path, data) {
+async function request(path, data, credential = token) {
   const r = await fetch("/api/" + path, {
     method: data ? "POST" : "GET",
     headers: {
-      Authorization: "Bearer " + token,
+      Authorization: "Bearer " + credential,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(data),
@@ -86,6 +88,14 @@ async function request(path, data) {
 
   const res = await r.json();
 
+  if (r.status === 401 && credential === token && state) {
+    ++generation;
+    dialog.close();
+    sessionStorage.removeItem("keyValue");
+    token = "";
+    state = null;
+    login();
+  }
   if (!r.ok) throw Error(res.error || "Request refused");
 
   return res;
@@ -94,7 +104,10 @@ async function request(path, data) {
 const base = () => "brands/" + state.brand.id;
 
 function login() {
-  shell.innerHTML = `<section class="center panel">${logo}<h1>Unlock workspace</h1><p>Use the key in ReplyDeskData/access.txt on your PC.</p><form id="login">${field("key", "Workspace key", "", "password")}<button class="primary">Unlock</button></form></section>`;
+  shell.innerHTML = `<section class="center panel">${logo}<h1>Unlock workspace</h1>
+  <p>${desktop ? "Use the Open ReplyDesk shortcut on this PC to sign in automatically. Or enter your workspace key below." : "Enter the workspace key from your ReplyDesk PC."}</p>
+  <form id="login">${field("key", "Workspace key", "", "password")}<button class="primary">Unlock</button></form>
+  <details><summary>Where is my key?</summary><p>On Windows, open <code>%LOCALAPPDATA%\\ReplyDeskData\\access.txt</code> in File Explorer. Keep this key private.</p></details></section>`;
 }
 
 async function load(id) {
@@ -117,28 +130,40 @@ async function load(id) {
 
 function render() {
   const b = state?.brand;
+  $("#toast").textContent = "";
 
-  shell.innerHTML = `<aside>${logo}<div class="row"><select id="brand" aria-label="Active brand">${brands.map((x) => `<option value="${x.id}" ${x.id === b?.id ? "selected" : ""}>${esc(x.name)}</option>`).join("") || "<option>No brands</option>"}</select>${btn("new", "＋", "square")}</div>
-
- <nav>${pages.map((t, i) => `${i === 6 ? "<small>WORKSPACE</small>" : ""}${btn("page" + i, icon(paths[i]) + t, i === page ? "active" : "")}`).join("")}</nav>
-
+  const visible = b ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 7];
+  const heading = b || page === 7 ? pages[page] : "Welcome to ReplyDesk";
+  shell.innerHTML = `<aside>${logo}<button id="menu" aria-expanded="false" aria-controls="sections">${icon("M4 6h16M4 12h16M4 18h16")} Menu</button><div class="row"><select id="brand" aria-label="Active brand" ${b ? "" : "disabled"}>${brands.map((x) => `<option value="${x.id}" ${x.id === b?.id ? "selected" : ""}>${esc(x.name)}</option>`).join("") || "<option>No brands</option>"}</select><button class="square" title="New brand" aria-label="New brand" data-act="new">${icon("M12 5v14M5 12h14")}</button></div>
+ <nav id="sections">${visible.map((i) => `${i === 6 ? "<small>WORKSPACE</small>" : ""}${btn("page" + i, icon(paths[i]) + (!b && i === 0 ? "Get started" : pages[i]), i === page ? "active" : "")}`).join("")}</nav>
  <footer><span class="dot"></span> Local ${btn("refresh", "Refresh")} ${btn("lock", "Lock")}</footer></aside>
-
- <main><header><div><small>${esc(b?.name || "Workspace")} &nbsp; / &nbsp; ${pages[page]}</small><h1>${b || page === 7 ? pages[page] : "Welcome to ReplyDesk"}</h1></div><div class="row">${btn("theme", document.documentElement.dataset.theme === "dark" ? "☀ Light" : "☾ Dark")}${b ? btn("add", "＋ Conversation", "primary") : ""}</div></header>
-
+ <main><header><div><h1>${heading}</h1></div><div class="row">${btn("theme", document.documentElement.dataset.theme === "dark" ? "Light" : "Dark")}${b ? (page === 7 ? btn("page0", "Go to inbox") : btn("add", "Add conversation", "primary")) : ""}</div></header>
  <article></article></main>`;
-
+  const active = $("nav .active");
+  active?.setAttribute("aria-current", "page");
+  const menu = $("#menu");
+  menu.onclick = () =>
+    menu.setAttribute(
+      "aria-expanded",
+      String(menu.getAttribute("aria-expanded") === "false"),
+    );
   const a = $("article");
-
-  if (page === 7) return services();
-
+  if (page === 7) return Connections.mount(a, b);
   if (!b) {
-    a.innerHTML = `<section class="welcome panel"><div><small>GET STARTED</small><h2>Create your first brand</h2><p>Give your assistant a voice, a set of facts and a list of topics to watch. Each brand has its own inbox and drafting history.</p>${btn("new", "＋ Create brand", "primary")}</div><div class="art"><div>✦ &nbsp; What would you recommend?</div><div>↳ &nbsp; Start with your audience.</div></div></section>`;
+    a.innerHTML = `<section class="welcome panel"><div><h2>Create your first brand</h2><p>Give it a name to start. Each brand has its own inbox, accounts and writing style. You can connect AI and social accounts next.</p>${btn("new", "Create brand", "primary")}</div>
+    <ol class="steps"><li><b>Name your brand</b><p>Add your business or a personal profile.</p></li><li><b>Choose your connections</b><p>Use local AI, Codex or Postiz when you need them.</p></li><li><b>Review your first reply</b><p>Paste a conversation and edit the draft yourself.</p></li></ol></section>`;
+    return;
+  }
+  if (page === 0 && !state.items.length) {
+    a.innerHTML = `<section class="panel first-inbox"><h2>Start your inbox</h2><p>Paste a conversation to draft a reply, or find relevant discussions in Discovery.</p><div class="row">${btn("page1", "Explore discovery")}${btn("page7", "Set up connections")}</div></section>`;
     return;
   }
 
   if (page === 6) {
-    a.innerHTML = voiceSummary(state.learning) + profile(b);
+    a.innerHTML =
+      `<div class="spread account-hint"><p>Manage social accounts and AI settings in Connections.</p>${btn("page7", "Open connections")}</div>` +
+      voiceSummary(state.learning) +
+      profile(b);
     return;
   }
 
@@ -244,22 +269,45 @@ const sections = [
   ],
 
   [
-    "Listening & accounts",
+    "Listening",
     "keywords",
     "Keywords · comma separated",
     "competitors",
     "Competitors · comma separated",
     "creators",
     "Target creators · comma separated",
-    "accounts",
-    "Account mappings · one per line, e.g. X @sample or LinkedIn @sample",
     "feeds",
     "Permitted feeds · one per line: youtube:CHANNEL_ID, substack:publication, youtube-comments:VIDEO_ID",
   ],
 ];
 
 function profile(b) {
-  return `<form id="profile">${sections.map(([title, ...pairs]) => `<section class="panel"><h3>${title}</h3>${pairs.map((k, i) => (i % 2 ? "" : field(k, pairs[i + 1], b[k], ["name", "website", "keywords", "creators", "competitors"].includes(k) ? "text" : "area"))).join("")}</section>`).join("")}<label class="row"><input type="checkbox" name="recurring" ${b.recurring ? "checked" : ""}> Check Ask HN and configured feeds hourly</label><button class="primary">Save brand</button></form>`;
+  const groups = sections.map(([title, ...pairs], index) => {
+    const inputs = pairs
+      .map((k, i) =>
+        i % 2
+          ? ""
+          : field(
+              k,
+              pairs[i + 1],
+              b[k],
+              [
+                "name",
+                "website",
+                "keywords",
+                "creators",
+                "competitors",
+              ].includes(k)
+                ? "text"
+                : "area",
+            ),
+      )
+      .join("");
+    return index
+      ? `<details class="panel"><summary>${title}</summary>${inputs}</details>`
+      : `<section class="panel"><h3>${title}</h3>${inputs}</section>`;
+  });
+  return `<form id="profile">${groups.join("")}<label class="row"><input type="checkbox" name="recurring" ${b.recurring ? "checked" : ""}> Check Ask HN and configured feeds hourly</label><button class="primary">Save brand</button></form>`;
 }
 
 function modal(title, html) {
@@ -288,19 +336,20 @@ const platforms = [
   "Other",
 ];
 
-const accounts = (x) =>
-  select(
-    "account",
-    "Account",
-    [
-      ...new Set([
-        "",
-        ...state.brand.accounts.split("\n").map((s) => s.trim()),
-        x || "",
-      ]),
-    ],
-    x,
+function platformFor(account) {
+  return platforms.findLast((p) =>
+    account.toLowerCase().startsWith(p.toLowerCase() + " "),
   );
+}
+
+function accounts(platform, current = "") {
+  const values = state.brand.accounts
+    .split("\n")
+    .map((s) => s.trim())
+    .filter((s) => s && (!platformFor(s) || platformFor(s) === platform));
+  if (current && !values.includes(current)) values.push(current);
+  return `<label>Account<select name="account"><option value="">Unassigned</option>${values.map((v) => option(v, current)).join("")}</select></label>`;
+}
 
 const metrics = [
   "engagement",
@@ -337,7 +386,7 @@ function detail(i) {
 
  ${field("draft", "Reply", i.draft, "area")}${btn("copy", "Copy reply")}
 
- <div class="grid">${select("stage", "Status", ["New", "Draft", "Approved", "Published", "Archived"], i.stage)}${select("lead", "Pipeline", ["Unqualified", "Lead", "Contacted", "Won", "Lost"], i.lead)}${field("date", "Plan date", i.date, "date")}${accounts(i.account)}</div>
+ <div class="grid">${select("stage", "Status", ["New", "Draft", "Approved", "Published", "Archived"], i.stage)}${select("lead", "Pipeline", ["Unqualified", "Lead", "Contacted", "Won", "Lost"], i.lead)}${field("date", "Plan date", i.date, "date")}${accounts(i.platform, i.account)}</div>
 
  <p>Published records a manual action. This app never posts.</p>
 
@@ -350,7 +399,7 @@ function detail(i) {
    .map((h) => `<p>${new Date(h.at * 1000).toLocaleString()} · ${h.action}</p>`)
    .join("")}</details>
 
- <button class="primary">Save changes</button></form>`,
+ <div class="row"><button class="primary">Save changes</button>${!i.blocked && ["New", "Draft"].includes(i.stage) ? '<button id="approve" type="submit">Approve reply</button>' : ""}</div></form>`,
   );
 
   Postiz.item(dialog, state.brand, i, request);
@@ -398,26 +447,11 @@ function analytics() {
    .join("")}`;
 }
 
-async function services() {
-  const a = $("article");
-  a.textContent = "Checking local services…";
-
-  service = await request("status");
-
-  a.innerHTML = `<section class="panel"><h3>Ollama · ${service.models.length ? "Online" : "No local models detected"}</h3><p>${service.gpu_mode === "auto" ? "Load-aware GPU or CPU" : service.gpu ? "Ollama offload" : "CPU mode"} · No paid fallback · Costs entered per conversation</p>${state ? `<form id="model">${select("model", "Local model for this brand", ["", ...service.models], state.brand.model)}<p>Blank uses qwen3.5:9b</p><button class="primary">Save model</button></form>` : ""}</section>
-
- <section class="panel"><h3>Background jobs</h3><p>${esc(service.worker)} · Backup ${esc(service.backup || "pending")}</p><p>Hourly public discovery is opt-in per brand.</p></section>
-
- <section class="panel"><h3>Postiz</h3>${service.postiz ? btn("postiz", "Read account names") : "Read access disabled"}<p id="accounts"></p></section>`;
-  if (!a.isConnected) return;
-  if (state && service.postizDrafts) Postiz.settings(a, state.brand, request);
-  if (state) extensionSettings(a, state.brand);
-}
-
 async function action(a) {
   if (a.startsWith("outcomes-")) return Outcomes.action(a);
   if (a === "lock") {
     sessionStorage.removeItem("keyValue");
+    if (desktop) await request("desktop/lock", {}).catch(() => {});
     location.reload();
     return;
   }
@@ -426,7 +460,7 @@ async function action(a) {
     localStorage.theme = document.documentElement.dataset.theme =
       document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     document.querySelector("[data-act=theme]").textContent =
-      localStorage.theme === "dark" ? "☀ Light" : "☾ Dark";
+      localStorage.theme === "dark" ? "Light" : "Dark";
     return;
   }
 
@@ -457,14 +491,30 @@ async function action(a) {
 
   if (a === "close") return dialog.close();
 
-  if (a === "new")
-    return modal("New brand", profile({}).replace('id="profile"', 'id="new"'));
-
-  if (a === "add")
-    return modal(
-      "Add conversation",
-      `<form id="add"><div class="grid">${select("platform", "Platform", platforms)}${accounts()}</div>${field("text", "Conversation", "", "area")}${field("author", "Author")}${field("url", "Source URL", "", "url", "https://…")}${field("reach", "Visibility signal · views or points", 0, "number")}<button class="primary">Add to inbox</button></form>`,
+  if (a === "new") {
+    modal(
+      "New brand",
+      `<form id="new"><p>Only the name is required. Add more context later in Brand profile.</p>
+    ${field("name", "Brand name", "", "text", "e.g. Cedar Studio")}
+    ${field("description", "What do you do? (optional)", "", "area", "Describe what you offer and who you help.")}
+    ${field("keywords", "Topics to watch (optional)", "", "text", "e.g. paper, print design")}
+    <button class="primary">Create brand</button></form>`,
     );
+    $("#new [name=name]").focus();
+    return;
+  }
+  if (a === "add") {
+    const initial = platformFor(state.brand.accounts.split("\n")[0]) || "X";
+    modal(
+      "Add conversation",
+      `<form id="add"><div class="grid">${select("platform", "Platform", platforms, initial)}${accounts(initial)}</div>${field("text", "Conversation", "", "area", "Paste the question or post here")}${field("author", "Author (optional)")}<details><summary>Source link and reach</summary>${field("url", "Source URL", "", "url", "https://")}${field("reach", "Views or points", 0, "number")}</details><button class="primary">Add to inbox</button></form>`,
+    );
+    $("#add [name=platform]").onchange = (e) => {
+      $("#add [name=account]").parentNode.outerHTML = accounts(e.target.value);
+    };
+    $("#add [name=text]").focus();
+    return;
+  }
 
   if (a.startsWith("item"))
     return detail(state.items.find((i) => i.id === a.slice(4)));
@@ -482,14 +532,6 @@ async function action(a) {
   if (a === "copy") {
     await navigator.clipboard.writeText($("[name=draft]").value);
     return toast("Copied");
-  }
-
-  if (a === "postiz") {
-    const accountsOutput = $("#accounts");
-    accountsOutput.textContent = (await request("postiz"))
-      .map((x) => x.platform + " · " + x.name)
-      .join(", ");
-    return;
   }
 
   const id = state.brand.id;
@@ -569,7 +611,7 @@ document.onchange = (e) => {
 
     shell.inert = true;
 
-    page = 0;
+    if (page !== 7) page = 0;
 
     load(e.target.value)
       .catch((err) => {
@@ -586,7 +628,7 @@ document.onsubmit = async (e) => {
   const form = e.target,
     d = Object.fromEntries(new FormData(form)),
     kind = form.id;
-
+  const approve = kind === "edit" && e.submitter?.id === "approve";
   const id = state?.brand.id;
 
   form.inert = true;
@@ -603,6 +645,7 @@ document.onsubmit = async (e) => {
     if (kind === "add") d.reach = Number(d.reach);
 
     if (kind === "edit") {
+      if (approve) d.stage = "Approved";
       d.revision = current.revision ?? 0;
       metrics.forEach((k) => (d[k] = Number(d[k])));
 
@@ -630,12 +673,16 @@ document.onsubmit = async (e) => {
 
     if (id !== state?.brand.id) return;
 
-    dialog.close();
+    if (!approve) dialog.close();
 
-    if (["new", "add"].includes(kind)) page = 0;
+    if (kind === "new") page = 7;
+    if (kind === "add") page = 0;
 
     await load(kind === "new" ? res.id : id);
-    toast("Saved");
+    if (approve && state?.brand.id === id && form.isConnected && dialog.open) {
+      detail(res);
+      toast("Approved. Nothing was sent.");
+    } else if (kind !== "new") toast("Saved");
   } catch (err) {
     toast(err.message);
   } finally {
@@ -650,9 +697,17 @@ dialog.onclose = () => {
 
 window.onunhandledrejection = (e) => toast(e.reason.message);
 
-if (token)
-  load().catch((e) => {
-    login();
-    toast(e.message);
-  });
-else login();
+async function start() {
+  if (ticket && desktop) {
+    token = (await request("desktop/session", {}, ticket)).session;
+  }
+  if (token) await load();
+  else login();
+}
+start().catch((e) => {
+  sessionStorage.removeItem("keyValue");
+  login();
+  toast(
+    ticket ? "This sign-in link has expired. Reopen the shortcut." : e.message,
+  );
+});

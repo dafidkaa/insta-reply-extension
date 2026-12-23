@@ -4,9 +4,11 @@
 # ///
 """ReplyDesk MCP bridge. Run with uv run --script desk/mcp_server.py."""
 
+import asyncio
 import json
 import os
 import re
+import sys
 from http.client import HTTPConnection, HTTPException
 from typing import Any, Literal
 
@@ -29,7 +31,7 @@ def _id(value):
     return value
 
 
-def _call(path="", body=None):
+def _call(path="", body=None, *, health=False):
     """No proxies, redirects, request-controlled hosts or token in arguments."""
     try:
         key = (ROOT / "access.txt").read_text().strip()
@@ -41,7 +43,7 @@ def _call(path="", body=None):
         try:
             conn.request(
                 "GET" if body is None else "POST",
-                "/api/brands" + path,
+                "/api/status" if health else "/api/brands" + path,
                 None if body is None else json.dumps(body).encode(),
                 {"Authorization": "Bearer " + key, "Content-Type": "application/json"},
             )
@@ -154,5 +156,40 @@ def analytics(brand_id: str) -> dict[str, Any]:
     return {k: data[k] for k in ("analytics", "groups", "daily")}
 
 
+@mcp.resource("replydesk://health")
+def health() -> str:
+    """Check that the bridge can authenticate without retrieving workspace data."""
+    data = _call(health=True)
+    if not isinstance(data, dict) or not isinstance(data.get("models"), list):
+        raise TypeError("Unexpected status response")
+    return "ready"
+
+
+async def _check():
+    from pathlib import Path
+
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=[str(Path(__file__).resolve())],
+        env={
+            "REPLY_HOME": str(ROOT.absolute().parent),
+            "REPLY_PORT": os.getenv("REPLY_PORT", "8765"),
+        },
+    )
+    async with stdio_client(params) as streams, ClientSession(*streams) as client:
+        await client.initialize()
+        tools = await client.list_tools()
+        status = await client.read_resource("replydesk://health")
+        if status.contents[0].text != "ready":
+            raise RuntimeError("ReplyDesk unavailable")
+        print(json.dumps(sorted(t.name for t in tools.tools)))
+
+
 if __name__ == "__main__":
-    mcp.run(transport="stdio")
+    if sys.argv[1:] == ["--check"]:
+        asyncio.run(asyncio.wait_for(_check(), timeout=25))
+    else:
+        mcp.run(transport="stdio")

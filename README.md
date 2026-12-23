@@ -1,6 +1,6 @@
 # ReplyDesk local companion
 
-On this branch, run `python desk/server.py --open` for the multi-brand dashboard. See [setup](docs/SETUP.md), [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md) and [extension audit](docs/EXTENSION.md). Use [browser pairing](docs/BRIDGE.md) for selected text, [Discovery](docs/DISCOVERY.md) for approved feeds and Scrapier imports, and [Analytics](docs/OUTCOMES.md) for tracked results. The legacy extension below still has its own separate provider settings.
+On this branch, run `python desk/desktop.py` to start or reopen the multi-brand dashboard. On Windows, `./desk/shortcut.ps1` creates a reusable shortcut. Create a brand, then open **Connections** to test [local AI](docs/AI.md), set up [Codex and MCP](docs/MCP.md) or add [Postiz channels](docs/POSTIZ.md). See [setup](docs/SETUP.md), [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md) and [extension audit](docs/EXTENSION.md). Use [browser pairing](docs/BRIDGE.md) for selected text, [Discovery](docs/DISCOVERY.md) for approved feeds and Scrapier imports, and [Analytics](docs/OUTCOMES.md) for tracked results. The legacy extension below still has its own separate provider settings.
 
 <p align="center">
   <img src="promo/promo-marquee-1440x560.png" alt="InstaReply AI Banner" width="100%">

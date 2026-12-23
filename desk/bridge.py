@@ -54,8 +54,8 @@ def manage(brand_id, action):
                 if CODES[code]["brand"] == brand_id:
                     del CODES[code]
         if action == "issue":
-            if not p["accounts"]:
-                raise ValueError("Add account mappings in Brand profile first")
+            if not any(core.account_platform(a) in SITES for a in p["accounts"]):
+                raise ValueError("Add a supported social account in Connections first.")
             code = secrets.token_urlsafe(18)
             CODES[code] = {"brand": brand_id, "until": time.time() + 120}
             return {"code": code}

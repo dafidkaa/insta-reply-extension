@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased on codex/multibrand
 
+- Added the desktop launcher, single-use sign-in links, shorter brand setup, a mobile menu and direct reply approval.
+- Consolidated social accounts, browser pairing, local model tests, MCP verification and optional Codex setup in Connections.
+- Added Postiz key verification, optional Windows credential protection, verified channel import and per-platform account filtering.
+- Updated local drafting for new brands with no product or FAQ facts and added tests for unsupported service claims.
+
 - Added expiring browser grants, selected-text review, personalized ranking, daily actions, rising topics and GPU-aware drafting.
 - Added authorized Scrapier export imports, opt-in local folder checks, bounded manual REST searches, public YouTube comment support and opt-in hourly local drafts.
 - Added confirmed Postiz draft handoff, CSV attribution by tracked link, account reporting, stale edit protection and private HTTPS preflight.
