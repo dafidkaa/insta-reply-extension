@@ -1,5 +1,7 @@
 # Running ReplyDesk
 
+For a walkthrough from an empty workspace, open **User guide** in the sidebar or [read the guide here](../skills/replydesk/references/guide.md). The same guide is available at [the local guide page](http://127.0.0.1:8765/guide) while the service is running. It works before sign-in. [Install the optional Codex skill](MCP.md#install-the-replydesk-skill) to get the same instructions in local Codex chats.
+
 Use Python 3.11 or newer. From the checkout, run `python desk/desktop.py` to open the dashboard. It starts the service if necessary. On Windows, run `./desk/shortcut.ps1` once in PowerShell to create **dist/Open ReplyDesk.lnk**. Double-click the shortcut for later visits. Keep it on your own PC. The dashboard itself requires only the Python standard library.
 
 1. Choose **Create brand**. Only the name is required. Each new brand opens in **Connections**. On a narrow screen, use **Menu** to change pages.
@@ -92,6 +94,7 @@ uv run --with playwright python desk/extension_check.py
 uv run --with playwright python desk/discovery_check.py
 uv run --with playwright python desk/connections_check.py
 uv run --with playwright python desk/today_check.py
+uv run --with playwright python desk/guide_check.py
 ```
 
 The test dashboard runs on a temporary port, uses temporary storage and mocks inference. The connection suite requires the pinned MCP SDK cached by uv. It uses a temporary Codex configuration and replaces all Postiz transport. No browser suite requires a real account or saved profile.

@@ -1,5 +1,7 @@
 # ReplyDesk local companion
 
+Start with the [user guide and Codex prompts](skills/replydesk/references/guide.md). In the running app, select **User guide** to search the instructions and copy prompts with your brand name. The optional [ReplyDesk skill for Codex](docs/MCP.md#install-the-replydesk-skill) explains which features are available in chat.
+
 [Create a brand from a website or pasted text](docs/ONBOARDING.md), then use [Today](docs/TODAY.md) to review conversations across brands. [Public listening](docs/LISTENING.md) supports a local SearXNG instance and optional public Bluesky author feeds. [Local learning](docs/LEARNING.md) adapts ranking and writing guidance from your reviews. Every search schedule is opt-in. Approval never sends a message.
 
 On this branch, run `python desk/desktop.py` to start or reopen the multi-brand dashboard. On Windows, `./desk/shortcut.ps1` creates a reusable shortcut. Create a brand, then open **Connections** to test [local AI](docs/AI.md), set up [Codex and MCP](docs/MCP.md) or add [Postiz channels](docs/POSTIZ.md). See [setup](docs/SETUP.md), [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md) and [extension audit](docs/EXTENSION.md). Use [browser pairing](docs/BRIDGE.md) for selected text, [Discovery](docs/DISCOVERY.md) for approved feeds and Scrapier imports, and [Analytics](docs/OUTCOMES.md) for tracked results. The legacy extension below still has its own separate provider settings.

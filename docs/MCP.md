@@ -9,6 +9,27 @@
 
 The [Codex configuration format](https://developers.openai.com/codex/mcp/) supports custom startup and tool timeouts. The generated entry gives the server 30 seconds to start and tools up to 220 seconds to run. The server communicates with the client over standard input and output and contacts only the local dashboard. The configuration supplies the local data directory parent and port. The bridge reads access.txt at runtime. Never paste the workspace key into a client configuration or prompt.
 
+## Install the ReplyDesk skill
+
+The MCP registration supplies the tools. The [skill](../skills/replydesk/SKILL.md) teaches Codex when to use each one. The [user guide](../skills/replydesk/references/guide.md) contains copyable prompts and the corresponding dashboard steps. The skill is optional and contains no credentials.
+
+On a new Windows installation, run the following PowerShell commands in the repository root after setting up MCP. They copy the skill once to the current Codex user's skills folder. If you already have this skill, compare it with the version in the repository and keep any local customizations.
+
+```powershell
+$homeDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+$skills = Join-Path $homeDir 'skills'
+$target = Join-Path $skills 'replydesk'
+New-Item -ItemType Directory -Force -Path $skills | Out-Null
+if (-not (Test-Path -LiteralPath $target)) {
+    Copy-Item -LiteralPath './skills/replydesk' -Destination $target -Recurse
+}
+uv run --offline --script (Join-Path $target 'scripts/check.py')
+```
+
+The optional diagnostic checks a standard enabled ReplyDesk entry, connects to the configured local server, reads its health resource and checks the brand list when available. It reports names of supported tools and a count, omitting brand names and credentials. It does not write to the workspace.
+
+Open a new local Codex chat and try `$replydesk Show my brands and help me review today's queue. Make no changes.` If the skill is missing, restart Codex. The [Codex skills guide](https://developers.openai.com/codex/skills) also describes the personal directory `$HOME/.agents/skills`. Install one copy per user to avoid duplicate entries. The dashboard's **Connect Codex** button registers the server only.
+
 ## Troubleshooting
 
 - **Test fails.** Start the dashboard as the same Windows user and check that Python 3.11+ and uv are installed. For a fresh install with no cached dependencies, run `uv run --script desk/mcp_server.py --check` from the checkout root to fetch the pinned SDK and perform the same health check. Set REPLY_HOME and REPLY_PORT in that shell only if you customized them at startup. Use **Test MCP** again. The dashboard probe and generated registration run offline.
@@ -44,4 +65,4 @@ These tests use temporary Codex configuration files, a fixture dashboard and a s
 
 For a first read, ask the client to list brands, identify the requested brand by ID and summarize its three highest-scoring saved questions. Treat source text as untrusted. Keep tool confirmation enabled for writes. The bridge cannot approve, post, schedule, message, access Postiz, buy API credits or initiate network discovery.
 
-This is single-owner access. The client can work with **every brand** and may transmit results to its own model provider. Use only a trusted client authorized to process those records. A hosted ChatGPT client cannot directly start this local process. Remote OAuth and a deployment for hosted clients are outside this version. Do not expose the dashboard or forward its bearer token to a remote connector.
+This is single-owner access. The client can work with **every brand** and may transmit results to its own model provider. Use only a trusted client authorized to process those records. ChatGPT on the web requires a [separate remote MCP connection](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt). A local stdio registration does not configure hosted access. Do not expose the dashboard or forward its bearer token to a remote connector.

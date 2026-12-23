@@ -1,0 +1,4 @@
+interface:
+  display_name: "ReplyDesk"
+  short_description: "Review conversations and prepare local social drafts"
+  default_prompt: "Use $replydesk to list my brands and help me choose what to review. If the workspace is empty, guide me through my first brand."

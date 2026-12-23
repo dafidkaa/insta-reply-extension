@@ -4,6 +4,8 @@ ReplyDesk is a single-owner companion to Fung Lam's GPL-3.0-or-later InstaReply 
 
 ## Boundaries
 
+- The public **User guide** page reads the same fixed Markdown file as the [ReplyDesk skill](skills/replydesk/SKILL.md). The renderer only creates text and known elements. The optional brand name changes example prompts in that page's memory. The guide reads no workspace API and opens in a separate tab without an opener. The skill's diagnostic uses the configured stdio command and returns tool availability and a brand count.
+
 - The MV3 extension keeps legacy providers and preferences separate. A native selection gesture opens an extension-only review window. Explicit pairing grants one brand for up to eight hours. A one-use code expires after two minutes. Extension requests use a separate loopback-only origin check and scoped bearer, never the owner's workspace key. Only fresh captures from that session can be drafted or edited. [Bridge design](docs/BRIDGE.md).
 - Bundled HTML, CSS and JavaScript use Python's standard HTTP server. Static files require no key. Workspace JSON requires the owner bearer and checks Host, Origin and Fetch Metadata. Browser storage holds a temporary session or a manually entered key per tab and theme preference across tabs. The owner has access to every brand. No guest or multi-user roles exist.
 - The desktop launcher starts or reuses the loopback server and signs a one-use, 60-second ticket with the workspace key. The browser removes the fragment and exchanges the ticket for a random session kept in server memory for up to 12 hours. Lock revokes the session. Desktop sessions, MCP setup and credential changes require the loopback listener. A manually entered key still works over the optional private TLS listener.

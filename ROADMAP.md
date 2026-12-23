@@ -18,6 +18,8 @@
 
 ## Simplified setup
 
+- [x] Searchable [user guide](skills/replydesk/references/guide.md) in the dashboard and [Codex skill](docs/MCP.md#install-the-replydesk-skill) with an authenticated connection check.
+
 - [x] Reusable Windows launcher, short-lived desktop sign-in, name-only brand creation and mobile menu.
 - [x] A single Connections page for profile labels, browser pairing, local AI samples, [MCP verification and Codex registration](docs/MCP.md), [Postiz setup and channel import](docs/POSTIZ.md).
 - [x] Isolated desktop and phone-width Chromium tests, temporary Codex config, real stdio negotiation and simulated Postiz authorization, channel selection and draft export.

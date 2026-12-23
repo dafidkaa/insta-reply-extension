@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased on codex/multibrand
 
+- Added a searchable user guide with copyable Codex prompts, an optional ReplyDesk skill and a local MCP diagnostic.
+
 - Added the Today review queue, account goals, duplicate approval protection, related conversations, lead suggestions and weekly original post drafts.
 - Added editable website or pasted-text onboarding and opt-in SearXNG and public Bluesky author monitoring with a separate background worker.
 - Added local feedback and outcome-based ranking, learned writing guidance, pause, reset and restore. Added four read-only MCP tools.

@@ -209,6 +209,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(403, {})
         files = {
             "/": "text/html",
+            "/guide": "text/html",
+            "/guide.js": "text/javascript",
+            "/guide.css": "text/css",
+            "/guide.md": "text/plain",
             "/app.js": "text/javascript",
             "/review.js": "text/javascript",
             "/discovery.js": "text/javascript",
@@ -224,8 +228,27 @@ class Handler(BaseHTTPRequestHandler):
             "/style.css": "text/css",
         }
         if self.command == "GET" and self.path in files:
-            file = Path(__file__).parent / "web" / (self.path[1:] or "index.html")
-            return self.send(200, file.read_bytes(), files[self.path])
+            directory = Path(__file__).resolve().parent
+            if self.path == "/guide.md":
+                file = (
+                    directory.parent
+                    / "skills"
+                    / "replydesk"
+                    / "references"
+                    / "guide.md"
+                )
+            else:
+                page = (
+                    "guide.html"
+                    if self.path == "/guide"
+                    else self.path[1:] or "index.html"
+                )
+                file = directory / "web" / page
+            try:
+                body = file.read_bytes()
+            except FileNotFoundError:
+                return self.send(404, {"error": "Missing application file."})
+            return self.send(200, body, files[self.path])
         local = self.client_address[0] == "127.0.0.1" and origin.startswith(
             "http://127.0.0.1:"
         )

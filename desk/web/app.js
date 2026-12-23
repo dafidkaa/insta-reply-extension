@@ -109,7 +109,7 @@ function login() {
   shell.innerHTML = `<section class="center panel">${logo}<h1>Unlock workspace</h1>
   <p>${desktop ? "Use the Open ReplyDesk shortcut on this PC to sign in automatically. Or enter your workspace key below." : "Enter the workspace key from your ReplyDesk PC."}</p>
   <form id="login">${field("key", "Workspace key", "", "password")}<button class="primary">Unlock</button></form>
-  <details><summary>Where is my key?</summary><p>On Windows, open <code>%LOCALAPPDATA%\\ReplyDeskData\\access.txt</code> in File Explorer. Keep this key private.</p></details></section>`;
+  <details><summary>Where is my key?</summary><p>On Windows, open <code>%LOCALAPPDATA%\\ReplyDeskData\\access.txt</code> in File Explorer. Keep this key private.</p></details><a href="/guide" target="_blank" rel="noopener noreferrer">Read the user guide ↗</a></section>`;
 }
 
 async function load(id) {
@@ -138,7 +138,7 @@ function render() {
   const visible = b ? [8, 0, 1, 2, 3, 4, 5, 6, 7] : [0, 7];
   const heading = b || page === 7 ? pages[page] : "Welcome to ReplyDesk";
   shell.innerHTML = `<aside>${logo}<button id="menu" aria-expanded="false" aria-controls="sections">${icon("M4 6h16M4 12h16M4 18h16")} Menu</button><div class="row"><select id="brand" aria-label="Active brand" ${b ? "" : "disabled"}>${brands.map((x) => `<option value="${x.id}" ${x.id === b?.id ? "selected" : ""}>${esc(x.name)}</option>`).join("") || "<option>No brands</option>"}</select><button class="square" title="New brand" aria-label="New brand" data-act="new">${icon("M12 5v14M5 12h14")}</button></div>
- <nav id="sections">${visible.map((i) => `${i === 6 ? "<small>WORKSPACE</small>" : ""}${btn("page" + i, icon(paths[i]) + (!b && i === 0 ? "Get started" : pages[i]), i === page ? "active" : "")}`).join("")}</nav>
+ <nav id="sections">${visible.map((i) => `${i === 6 ? "<small>WORKSPACE</small>" : ""}${btn("page" + i, icon(paths[i]) + (!b && i === 0 ? "Get started" : pages[i]), i === page ? "active" : "")}`).join("")}<a class="user-guide" href="/guide" target="_blank" rel="noopener noreferrer">${icon("M12 6C8 3 4 4 2 5v14c3-1 6-1 10 1 4-2 7-2 10-1V5c-2-1-6-2-10 1zm0 0v14")}User guide</a></nav>
  <footer><span class="dot"></span> Local ${btn("refresh", "Refresh")} ${btn("lock", "Lock")}</footer></aside>
  <main><header><div><h1>${heading}</h1></div><div class="row">${btn("theme", document.documentElement.dataset.theme === "dark" ? "Light" : "Dark")}${b ? (page === 7 ? btn("page0", "Go to inbox") : btn("add", "Add conversation", "primary")) : ""}</div></header>
  <article></article></main>`;
